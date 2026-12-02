@@ -207,10 +207,8 @@ private fun SituationTab(vm: PiezoViewModel, s: PiezoUiState) {
             }
             s.monthlyIps.lastOrNull { it.z != null }?.let { m ->
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Indicateur mensuel (IPS) de ${m.month.format(DateTimeFormatter.ofPattern("MMMM", Locale.FRANCE))} : ", style = MaterialTheme.typography.bodyMedium)
-                    m.cls?.let { NappePill(it) }
-                }
+                Text("Indicateur mensuel (IPS) de ${m.month.format(DateTimeFormatter.ofPattern("MMMM", Locale.FRANCE))} :", style = MaterialTheme.typography.bodyMedium)
+                m.cls?.let { NappePill(it, Modifier.padding(top = 4.dp)) }
             }
         }
 

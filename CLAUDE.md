@@ -29,6 +29,10 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
 - v0.5 : stations en base Room (table `stations`, v2, seed unique des 10 par défaut), recherche référentiel,
   ajout/suppression/glisser-déposer ; réglages (thème, Wi-Fi only pour chroniques, archivage) ; mise à jour
   in-app via GitHub releases/latest (dépôt public). Réponses Hub'Eau gzip (~15× plus petites, géré par OkHttp).
+- v0.6 : volet Nappes. Hub'Eau Piézométrie v1 (`/api/v1/niveaux_nappes/` : stations, chroniques, chroniques_tr),
+  clé `bss_id` (le code BSS contient « / »). Room v3 (piezos, piezo_day, piezo_tr, piezo_seuils). Stats pures dans
+  `stats/PiezoStats.kt` : enveloppe par jour (clé 1–366, fenêtre ±7 j, lissage ±5 j, quantiles 0/10/20/40/60/80/90/100),
+  classes BRGM, IPS mensuel (z-score), minima annuels. Seuils sécheresse : saisie manuelle (pas d'API).
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 

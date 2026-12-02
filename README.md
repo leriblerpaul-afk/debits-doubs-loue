@@ -22,6 +22,17 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   - *Statistiques* : calculées dans l'appli (module, QMNA2/5, VCN3/10, crues de Gumbel 2 à 50 ans avec
     intervalle de confiance, débits classés, débits mensuels, situation actuelle) ; saisie des valeurs officielles ;
   - *Infos* : codes, coordonnées (ouvrir dans Maps), dates.
+- **Nappes (eaux souterraines, données ADES)** – onglet « Nappes » en bas de l'écran :
+  - accueil : profondeur de la nappe, niveau NGF, variation sur 7 jours, classe de situation
+    (très bas → très haut, comme les bulletins BRGM), mini-graphique 4 mois ;
+  - *Situation* : graphique de l'année en cours sur l'enveloppe colorée des années passées, avec les
+    années de votre choix superposées (2003, année du record bas…), comparaison chiffrée à la même date,
+    indicateur mensuel (IPS) ;
+  - *Chronique* : temps réel horaire, 1 an, 5 ans, tout ; zoom, export CSV ;
+  - *Statistiques* : records, battement annuel, IPS des 24 derniers mois, années les plus basses ;
+  - *Infos* : fiche, coordonnées, et saisie des **seuils sécheresse** (vigilance, alerte, alerte renforcée,
+    crise) de l'arrêté cadre, tracés sur les graphiques ;
+  - ajout de piézomètres par département, filtre commune/nappe, « en service uniquement ».
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.

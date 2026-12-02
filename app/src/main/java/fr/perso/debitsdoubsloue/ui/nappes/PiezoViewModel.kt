@@ -52,6 +52,8 @@ class PiezoViewModel(application: Application, handle: SavedStateHandle) : Andro
     val def: PiezoDef = runBlocking { repo.piezo(id) } ?: PiezoDef(id, id, id, null, null, id, "—")
 
     private val _state = MutableStateFlow(PiezoUiState())
+    /** Vrai dès que l'utilisateur a choisi lui-même les années affichées. */
+    private var userPickedYears = false
     val state: StateFlow<PiezoUiState> = _state.asStateFlow()
     private val _info = MutableStateFlow<PiezoStationDto?>(null)
     val info: StateFlow<PiezoStationDto?> = _info.asStateFlow()
@@ -93,10 +95,9 @@ class PiezoViewModel(application: Application, handle: SavedStateHandle) : Andro
             }
             ips to comps
         }
-        val default = _state.value.selectedYears.ifEmpty {
+        val default = if (userPickedYears) _state.value.selectedYears else
             listOfNotNull(today.year, today.year - 1, 2003.takeIf { it in years }, stats?.recordMin?.year)
                 .filter { it in years }.toSet()
-        }
         _state.update {
             it.copy(
                 snapshot = snap, stats = stats, daily = daily, years = years, selectedYears = default,
@@ -108,6 +109,7 @@ class PiezoViewModel(application: Application, handle: SavedStateHandle) : Andro
     }
 
     fun toggleYear(y: Int) = _state.update {
+        userPickedYears = true
         it.copy(selectedYears = if (y in it.selectedYears) it.selectedYears - y else it.selectedYears + y)
     }
 

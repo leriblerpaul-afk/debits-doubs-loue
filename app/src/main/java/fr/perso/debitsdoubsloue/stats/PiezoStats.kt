@@ -99,6 +99,14 @@ object PiezoStats {
     val ENVELOPE_P = listOf(0.0, 0.10, 0.20, 0.40, 0.60, 0.80, 0.90, 1.0)
     const val WINDOW = 7
     const val MIN_YEARS = 5
+    /** Lissage des bandes : moyenne glissante circulaire sur ±5 jours (garde l'ordre des quantiles). */
+    const val SMOOTH = 5
+
+    fun smooth(env: List<DayEnvelope?>, half: Int): List<DayEnvelope?> = env.indices.map { i ->
+        val e = env[i] ?: return@map null
+        val neigh = (-half..half).mapNotNull { off -> env[Math.floorMod(i + off, env.size)] }
+        DayEnvelope((0 until 8).map { q -> neigh.sumOf { it.q[q] } / neigh.size }, e.years)
+    }
 
     /** Jour de l'année sur 366 positions (le 1er mars est toujours la clé 61, le 29 février la 60). */
     fun dayKey(d: LocalDate): Int {
@@ -120,7 +128,7 @@ object PiezoStats {
         val buckets = Array(367) { ArrayList<Double>() }
         val yearsByBucket = Array(367) { HashSet<Int>() }
         ref.forEach { val k = dayKey(it.date); buckets[k].add(it.value); yearsByBucket[k].add(it.date.year) }
-        val envelope = (1..366).map { k ->
+        val raw = (1..366).map { k ->
             val vals = ArrayList<Double>()
             val years = HashSet<Int>()
             for (off in -WINDOW..WINDOW) {
@@ -134,6 +142,7 @@ object PiezoStats {
                 DayEnvelope(ENVELOPE_P.map { Distributions.quantileSorted(vals, it) }, years.size)
             }
         }
+        val envelope = smooth(raw, SMOOTH)
 
         // Référence mensuelle (moyennes mensuelles avec ≥ 15 jours)
         val monthlyMeans = monthlyMeans(ref)

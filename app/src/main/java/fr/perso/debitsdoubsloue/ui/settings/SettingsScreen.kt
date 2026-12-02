@@ -169,7 +169,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                 Text(
                     "Ordres de grandeur (données compressées) : ouverture de l'appli ≈ 20 à 60 Ko pour 10 stations " +
                         "(seules les nouvelles mesures sont téléchargées) ; chronique complète d'une station ≈ 100 à 300 Ko, " +
-                        "une seule fois ; recalcul mensuel : quelques Ko.",
+                        "d'un piézomètre ≈ 50 à 100 Ko, une seule fois ; recalcul mensuel : quelques Ko.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
