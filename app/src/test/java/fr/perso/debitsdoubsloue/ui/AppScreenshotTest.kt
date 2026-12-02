@@ -164,7 +164,7 @@ class AppScreenshotTest {
         System.getenv("MF_API_KEY")?.takeIf { it.isNotBlank() }?.let { fr.perso.debitsdoubsloue.meteo.SecretStore.testOverride = it }
         waitText("Pluie")
         rule.onAllNodesWithText("Pluie", useUnmergedTree = true).onLast().performClick()
-        waitText("Cours d'eau")
+        waitText(if (fr.perso.debitsdoubsloue.meteo.SecretStore.testOverride != null) "Intensité" else "Cours d'eau")
         runCatching {
             rule.waitUntil(40_000) {
                 rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("tuiles affichées", substring = true))

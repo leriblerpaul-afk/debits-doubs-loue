@@ -68,13 +68,21 @@ fun DrawScope.drawHydro(
     }
     if ("stations" in show) {
         val style = TextStyle(fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
+        val placed = ArrayList<androidx.compose.ui.geometry.Rect>()
         stations.forEach { s ->
             val o = p.toScreen(s.lon, s.lat)
             drawCircle(Color.White, 7f * density, o)
             drawCircle(Charte.Marine, 5.5f * density, o)
+        }
+        stations.forEach { s ->
+            val o = p.toScreen(s.lon, s.lat)
             s.label?.let { l ->
                 val m = measurer.measure(l, style)
                 val tl = Offset(o.x - m.size.width / 2f - 3 * density, o.y - 9 * density - m.size.height)
+                val rect = androidx.compose.ui.geometry.Rect(tl, androidx.compose.ui.geometry.Size(m.size.width + 6 * density, m.size.height.toFloat()))
+                // étiquette masquée si elle chevauche une autre (zoomer pour tout voir)
+                if (placed.any { it.overlaps(rect) }) return@let
+                placed += rect
                 drawRoundRect(Charte.Marine, tl, androidx.compose.ui.geometry.Size(m.size.width + 6 * density, m.size.height.toFloat()), androidx.compose.ui.geometry.CornerRadius(4 * density))
                 drawText(m, topLeft = Offset(tl.x + 3 * density, tl.y))
             }
