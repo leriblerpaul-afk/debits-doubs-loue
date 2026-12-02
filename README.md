@@ -34,14 +34,15 @@ Tout est automatique grâce à GitHub Actions (`.github/workflows/android.yml`) 
 
 - **À chaque push sur `main`** : l'appli est compilée et testée. L'APK de test (debug) est disponible
   dans l'onglet *Actions* → le dernier build → *Artifacts*.
-- **À chaque tag `v*`** (ex. `v0.2.0`) : un APK **release signé** est compilé et publié dans une
-  **GitHub Release**. Le numéro de version de l'appli est tiré du tag.
+- **Quand le fichier `VERSION` change sur `main`** (ex. `0.2.0`) et que cette version n'a pas encore
+  de Release : un APK **release signé** est compilé et publié dans la **GitHub Release `v0.2.0`**
+  (le tag est créé automatiquement).
+- **À chaque tag `v*`** créé à la main : même chose.
 
-Pour créer un tag sans ligne de commande, depuis le site GitHub :
-1. Onglet **Releases** → **Draft a new release**.
-2. **Choose a tag** → tapez par exemple `v0.2.0` → **Create new tag: v0.2.0 on publish**.
-3. Laissez le titre vide et cliquez **Publish release**.
-4. Le workflow se lance (onglet *Actions*) et, après ~5 minutes, l'APK apparaît dans la release.
+Pour publier sans ligne de commande, depuis le site GitHub :
+1. Ouvrez le fichier `VERSION`, cliquez sur le crayon ✏️, remplacez le numéro (ex. `0.2.0`),
+   puis **Commit changes**.
+2. Le workflow se lance (onglet *Actions*) et, après ~5 minutes, l'APK apparaît dans **Releases**.
 
 Le plus simple reste de demander à Claude Code : « publie la version 0.2.0 ».
 

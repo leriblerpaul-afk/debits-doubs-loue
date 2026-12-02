@@ -5,8 +5,9 @@ expliquer simplement, tout faire soi-même, ne jamais livrer une version qui ne 
 
 ## Build
 - AGP 9.x (Kotlin intégré : pas de plugin `kotlin-android`), Gradle wrapper, KSP pour Room.
-- CI : `.github/workflows/android.yml`. Push `main` → tests + APK debug. Tag `v*` → APK release signé + GitHub Release.
-- Version = tag (`-PappVersionName`), versionCode = MAJ*10000 + MIN*100 + PATCH.
+- CI : `.github/workflows/android.yml`. Push `main` → tests + APK debug. **Publier = modifier `VERSION`** et pousser sur main
+  (le workflow crée tag + Release signée si absente ; autorisé par l'utilisateur). Le push de tags depuis la session cloud est bloqué.
+- Version = fichier VERSION / tag (`-PappVersionName`), versionCode = MAJ*10000 + MIN*100 + PATCH.
 - Signature via secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (jamais de keystore commité).
 - Si pas de SDK Android local : pousser et lire le résultat du workflow GitHub Actions.
 
