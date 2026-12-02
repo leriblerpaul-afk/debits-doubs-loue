@@ -159,6 +159,23 @@ object IgnTiles {
     }
 }
 
+/** Tuiles (z, x, y) nécessaires pour couvrir l'écran. */
+fun visibleTiles(lon: Double, lat: Double, zoom: Double, size: IntSize, maxZoom: Int): List<Triple<Int, Int, Int>> {
+    if (size.width == 0 || size.height == 0) return emptyList()
+    val z = floor(zoom).toInt().coerceIn(0, maxZoom)
+    val scale = 2.0.pow(zoom - z)
+    val tileSize = 256.0 * scale
+    val left = WebMercator.worldX(lon, z.toDouble()) * scale - size.width / 2
+    val top = WebMercator.worldY(lat, z.toDouble()) * scale - size.height / 2
+    val n = 1 shl z
+    val out = ArrayList<Triple<Int, Int, Int>>()
+    for (ty in floor(top / tileSize).toInt()..floor((top + size.height) / tileSize).toInt()) {
+        if (ty !in 0 until n) continue
+        for (tx in floor(left / tileSize).toInt()..floor((left + size.width) / tileSize).toInt()) out += Triple(z, ((tx % n) + n) % n, ty)
+    }
+    return out
+}
+
 private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.1f) })
 
 /**
@@ -179,6 +196,13 @@ fun TileMap(
     var tick by remember { mutableIntStateOf(0) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { IgnTiles.init(ctx.cacheDir) }
+    // Demande des tuiles visibles dès que la vue change (indépendamment du dessin).
+    val needed by remember(base) {
+        androidx.compose.runtime.derivedStateOf { visibleTiles(state.lon, state.lat, state.zoom, state.size, base.maxZoom) }
+    }
+    LaunchedEffect(needed, base) {
+        needed.forEach { (z, x, y) -> IgnTiles.request(scope, base, z, x, y) { tick++ } }
+    }
     Box(
         modifier
             .background(Color(0xFFE9E7E2))
