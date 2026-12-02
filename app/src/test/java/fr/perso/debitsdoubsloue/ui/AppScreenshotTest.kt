@@ -51,8 +51,14 @@ class AppScreenshotTest {
         File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun waitText(text: String, timeout: Long = 120_000) =
-        rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitText(text: String, timeout: Long = 120_000) {
+        try {
+            rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            runCatching { shot("ECHEC_" + text.filter { it.isLetterOrDigit() }) }
+            throw e
+        }
+    }
 
     @Test fun parcours() {
         waitText("Mesure ")
