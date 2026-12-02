@@ -109,9 +109,16 @@ class AppScreenshotTest {
         waitText("Consommation de données")
         shot("09_reglages")
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ornans"))
+        rule.waitUntil(30_000) {
+            runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ornans")) }.isSuccess
+        }
+        shot("10a_accueil_ornans")
         rule.onAllNodesWithText("Ornans").onFirst().performClick()
         waitText("Sur la période", 60_000)
         shot("10_ornans")
+        rule.onAllNodesWithText("Statistiques").onFirst().performClick()
+        waitText("Hauteurs", 180_000)
+        Thread.sleep(2000)
+        shot("11_ornans_stats")
     }
 }
