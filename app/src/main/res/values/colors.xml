@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="marine">#084873</color>
+    <color name="canard">#009BBD</color>
+    <color name="vert">#95C11F</color>
+    <color name="turquoise">#11E9BF</color>
+    <color name="nuit">#211841</color>
+    <color name="sable">#E5E3DF</color>
+    <color name="splash_bg">#084873</color>
+</resources>

@@ -1,0 +1,17 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+# Ne JAMAIS commiter de keystore ni de secrets
+*.jks
+*.keystore
+*.p12
+keystore*.b64
+secrets*.txt

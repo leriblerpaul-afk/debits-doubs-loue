@@ -1,0 +1,20 @@
+package fr.perso.debitsdoubsloue
+
+import fr.perso.debitsdoubsloue.util.Format
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FormatTest {
+    @Test fun dischargeDecimalsDependOnMagnitude() {
+        assertEquals("0,457", Format.discharge(Format.litersToCubic(457.0)))
+        assertEquals("4,57", Format.discharge(Format.litersToCubic(4570.0)))
+        assertEquals("29,7", Format.discharge(Format.litersToCubic(29700.0)))
+        assertEquals("1 234,5", Format.discharge(1234.5))
+    }
+
+    @Test fun heightInMetersWithTwoDecimals() {
+        assertEquals("1,24", Format.height(Format.mmToMeters(1238.0)))
+        assertEquals("0,05", Format.height(Format.mmToMeters(50.0)))
+        assertEquals("1,24 m", Format.heightWithUnit(1.2381))
+    }
+}

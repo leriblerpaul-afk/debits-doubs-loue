@@ -1,0 +1,84 @@
+# Débits Doubs-Loue
+
+Application Android **personnelle** (non officielle) pour consulter, sur le terrain, les débits (Q) et
+hauteurs d'eau (H) des stations hydrométriques du Doubs, de la Loue et de leurs affluents, à partir des
+données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (les mêmes que l'Hydroportail).
+
+> Projet personnel : il n'est ni produit ni validé par le Syndicat Mixte Doubs Loue. Seule sa charte de
+> couleurs est reprise.
+
+---
+
+## 1. Installer l'appli sur le téléphone
+
+1. Sur le téléphone, ouvrez la page **Releases** du dépôt :
+   `https://github.com/leriblerpaul-afk/debits-doubs-loue/releases/latest`
+2. Dans *Assets*, touchez le fichier **`Debits-Doubs-Loue-vX.Y.Z.apk`** pour le télécharger.
+3. Ouvrez le fichier téléchargé. La première fois, Android affiche
+   « Pour votre sécurité, votre téléphone n'est pas autorisé à installer des applis inconnues… » :
+   touchez **Paramètres** puis activez **Autoriser cette source** pour votre navigateur (Chrome…),
+   revenez en arrière et touchez **Installer**.
+4. Si Play Protect affiche un avertissement (« appli inconnue »), choisissez
+   **Plus de détails → Installer quand même**. C'est normal pour une appli qui ne vient pas du Play Store.
+
+**Mises à jour** : l'appli vérifie elle-même (au plus une fois par jour) s'il existe une nouvelle version
+et affiche une bannière « Nouvelle version disponible ». Il suffit de télécharger et d'installer le
+nouvel APK par-dessus l'ancien : les stations et réglages sont conservés.
+
+> ⚠️ Une mise à jour ne s'installe par-dessus que si elle est signée avec **le même keystore**.
+> Ne perdez jamais le keystore (voir §3).
+
+## 2. Publier une nouvelle version
+
+Tout est automatique grâce à GitHub Actions (`.github/workflows/android.yml`) :
+
+- **À chaque push sur `main`** : l'appli est compilée et testée. L'APK de test (debug) est disponible
+  dans l'onglet *Actions* → le dernier build → *Artifacts*.
+- **À chaque tag `v*`** (ex. `v0.2.0`) : un APK **release signé** est compilé et publié dans une
+  **GitHub Release**. Le numéro de version de l'appli est tiré du tag.
+
+Pour créer un tag sans ligne de commande, depuis le site GitHub :
+1. Onglet **Releases** → **Draft a new release**.
+2. **Choose a tag** → tapez par exemple `v0.2.0` → **Create new tag: v0.2.0 on publish**.
+3. Laissez le titre vide et cliquez **Publish release**.
+4. Le workflow se lance (onglet *Actions*) et, après ~5 minutes, l'APK apparaît dans la release.
+
+Le plus simple reste de demander à Claude Code : « publie la version 0.2.0 ».
+
+## 3. Signature de l'APK (à faire une seule fois)
+
+Le keystore de signature **n'est jamais commité** dans le dépôt. Il est fourni à GitHub Actions sous
+forme de *secrets* :
+
+1. Sur GitHub, ouvrez le dépôt → **Settings** → **Secrets and variables** → **Actions**.
+2. Cliquez **New repository secret** et créez ces 4 secrets (nom exact, puis valeur) :
+
+| Nom | Valeur |
+|---|---|
+| `KEYSTORE_BASE64` | le contenu complet du fichier `keystore.b64` (une seule longue ligne) |
+| `KEYSTORE_PASSWORD` | le mot de passe du keystore |
+| `KEY_ALIAS` | `debits` |
+| `KEY_PASSWORD` | le mot de passe de la clé (identique au précédent) |
+
+3. **Sauvegardez** le fichier `debits-doubs-loue.jks` et ses mots de passe en lieu sûr
+   (clé USB, gestionnaire de mots de passe, Drive privé…). Sans eux, il faudra désinstaller l'appli
+   pour installer une nouvelle version (et perdre les données locales).
+
+Pour recréer `keystore.b64` à partir du `.jks` : `base64 -w0 debits-doubs-loue.jks > keystore.b64`.
+
+## 4. Reprendre le projet dans Claude Code
+
+1. Ouvrez [claude.ai/code](https://claude.ai/code) et démarrez une session sur le dépôt
+   `debits-doubs-loue`.
+2. Décrivez simplement ce que vous voulez (« ajoute la station X », « corrige l'affichage de… »,
+   « publie la version 1.1.0 »). Le fichier `CLAUDE.md` donne à Claude le contexte technique du projet.
+3. Claude compile, pousse sur `main`, vérifie que le build GitHub Actions est vert, puis crée le tag de
+   version si vous le demandez.
+
+## 5. Technique (pour mémoire)
+
+- Kotlin, Jetpack Compose + Material 3, MVVM, minSdk 26, target/compile SDK 37.
+- Réseau Retrofit + kotlinx.serialization, cache Room, tâches de fond WorkManager, préférences DataStore.
+- Graphiques : Vico.
+- Police : Raleway (SIL Open Font License), chiffres alignés forcés (`lnum`).
+- Compilation locale (si un SDK Android est installé) : `./gradlew assembleDebug testDebugUnitTest`.
