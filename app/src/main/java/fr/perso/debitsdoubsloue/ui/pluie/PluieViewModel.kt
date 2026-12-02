@@ -38,6 +38,15 @@ import kotlin.math.abs
 
 enum class RainMode { INTENSITY, CUMUL }
 
+/** Comme runCatching, mais laisse passer les annulations de coroutines (ce ne sont pas des erreurs). */
+private inline fun <T> safe(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
+
 data class CumulChoice(val hours: Int, val past: Boolean) {
     val label get() = (if (past) "Tombé " else "Prévu ") + "$hours h"
 }
@@ -125,20 +134,20 @@ class PluieViewModel(application: Application) : AndroidViewModel(application) {
         loaderJob = viewModelScope.launch {
             _ui.update { it.copy(busy = true, message = null) }
             val now = Instant.now()
-            radar = runCatching { meteo.radar() }.getOrNull()
+            radar = safe { meteo.radar() }.getOrNull()
             val past = radar?.let { r ->
                 r.q15.ends.indices.filter { r.q15.counts[it] > 0 }.map { i ->
                     Frame(Instant.ofEpochSecond(r.q15.ends[i]), 15, "Radar", radarIndex = i)
                 }
             }.orEmpty()
             var msg: String? = if (radar == null) "Radar indisponible pour l'instant (relais en cours de démarrage ?)" else null
-            val future = if (hasKey.value) runCatching { meteo.futureFrames(_ui.value.source, now) }
+            val future = if (hasKey.value) safe { meteo.futureFrames(_ui.value.source, now) }
                 .onFailure { msg = errorText(it) }.getOrDefault(emptyList()) else emptyList()
             if (!hasKey.value) msg = null
             val frames = past + future
             val nowIdx = (past.size - 1).coerceAtLeast(0).let { if (past.isEmpty()) 0 else it }
             _ui.update { it.copy(frames = frames, nowIndex = nowIdx, index = nowIdx, loaded = 0, message = msg, busy = false, runs = runsText()) }
-            if (hasKey.value) launch { runCatching { meteo.vigilance() }.onSuccess { v -> _ui.update { it.copy(vigilance = v) } } }
+            if (hasKey.value) launch { safe { meteo.vigilance() }.onSuccess { v -> _ui.update { it.copy(vigilance = v) } } }
             refreshShown()
             // Chargement progressif : du plus proche de « maintenant » au plus lointain
             val order = frames.indices.sortedBy { abs(it - nowIdx) + if (it < nowIdx) 0.5 else 0.0 }
@@ -171,7 +180,7 @@ class PluieViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun gridFor(f: Frame): Grid? {
         grids[f.key]?.let { return it }
         val g = if (f.radarIndex != null) radar?.q15?.grids?.getOrNull(f.radarIndex)
-        else runCatching { meteo.modelGrid(f.model!!, f.run!!, f.window!!, f.end) }
+        else safe { meteo.modelGrid(f.model!!, f.run!!, f.window!!, f.end) }
             .onFailure { e -> if (e is MfError.InvalidKey || e is MfError.Quota) _ui.update { it.copy(message = errorText(e)) } }
             .getOrNull()
         if (g != null) grids[f.key] = g
@@ -208,7 +217,7 @@ class PluieViewModel(application: Application) : AndroidViewModel(application) {
         cumulJob = viewModelScope.launch {
             val c = _ui.value.cumul
             _ui.update { it.copy(busy = true, message = null) }
-            val res = runCatching {
+            val res = safe {
                 if (c.past) radar?.let { meteo.radarCumul(it, c.hours) }
                 else if (c.hours <= 6 && _ui.value.source == "AUTO") sumFrames(c.hours)
                 else meteo.forecastCumul(c.hours, _ui.value.source)
@@ -223,7 +232,8 @@ class PluieViewModel(application: Application) : AndroidViewModel(application) {
                     _ui.update {
                         it.copy(
                             shown = shown, busy = false,
-                            cumulLabel = "${c.label} : du ${fmt.shortDateTime(cu.start.epochSecond)} au ${fmt.shortDateTime(cu.end.epochSecond)} · ${cu.label.substringBefore(" – run")}",
+                            cumulLabel = "${c.label} : du ${fmt.shortDateTime(cu.start.epochSecond)} au ${fmt.shortDateTime(cu.end.epochSecond)} · ${cu.label.substringBefore(" – run")}" +
+                                if (cu.label.contains("incomplet")) "\nLe relais radar construit son historique depuis peu : le cumul ne couvre que la période indiquée." else "",
                         )
                     }
                 }

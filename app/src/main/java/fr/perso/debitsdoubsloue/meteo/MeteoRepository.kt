@@ -241,10 +241,15 @@ class MeteoRepository(private val context: Context, private val client: MeteoFra
     fun radarCumul(r: RadarData, hours: Int): Cumul? {
         val n = r.h1.grids.size
         if (n == 0) return null
-        val take = r.h1.grids.takeLast(hours.coerceAtMost(n))
+        val from = (n - hours).coerceAtLeast(0)
+        val take = r.h1.grids.subList(from, n)
         val sum = Grid.sum(take.map { g -> g.map { if (it.isNaN()) 0f else it } }) ?: return null
         val end = Instant.ofEpochSecond(r.h1.ends.last())
-        return Cumul(sum, end.minusSeconds(take.size * 3600L), end, "Radar Météo-France")
+        // début réel : première heure de la fenêtre où le relais a des images
+        val firstWithData = (from until n).firstOrNull { r.h1.counts[it] > 0 } ?: return null
+        val start = Instant.ofEpochSecond(r.h1.ends[firstWithData] - 3600)
+        val partial = start > end.minusSeconds(hours * 3600L)
+        return Cumul(sum, start, end, if (partial) "Radar Météo-France (historique incomplet)" else "Radar Météo-France")
     }
 
     // ------------------------------------------------------------------ vigilance
