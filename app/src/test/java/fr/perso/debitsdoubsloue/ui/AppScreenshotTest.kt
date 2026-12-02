@@ -53,7 +53,10 @@ class AppScreenshotTest {
 
     private fun waitText(text: String, timeout: Long = 120_000) {
         try {
-            rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(timeout) {
+                rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
         } catch (e: Throwable) {
             runCatching { shot("ECHEC_" + text.filter { it.isLetterOrDigit() }) }
             throw e
@@ -88,16 +91,16 @@ class AppScreenshotTest {
         rule.onAllNodesWithContentDescription("Gérer les stations").onFirst().performClick()
         waitText("Ajouter une station")
         shot("06_gerer")
-        rule.onAllNodesWithText("Ajouter une station").onFirst().performClick()
+        rule.onAllNodesWithText("Ajouter une station", useUnmergedTree = true).onFirst().performClick()
         waitText("Nom, commune")
-        rule.onAllNodesWithText("Nom, commune", substring = true).onFirst().performTextInput("Ornans")
+        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("Ornans")
         waitText("La Loue à Ornans", 60_000)
         shot("07_recherche")
         rule.onAllNodesWithText("La Loue à Ornans").onFirst().performClick()
         waitText("Vérification", 10_000)
         rule.waitUntil(60_000) { rule.onAllNodesWithText("Vérification", substring = true).fetchSemanticsNodes().isEmpty() }
         shot("08_ajout")
-        rule.onAllNodesWithText("Ajouter").onFirst().performClick()
+        rule.onAllNodesWithText("Ajouter", useUnmergedTree = true).onFirst().performClick()
         waitText("Gérer les stations")
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Mes stations", 30_000)
