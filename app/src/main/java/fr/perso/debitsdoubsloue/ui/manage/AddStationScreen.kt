@@ -55,6 +55,7 @@ fun AddStationScreen(onBack: () -> Unit, vm: ManageViewModel = viewModel()) {
     val followed = stations.orEmpty().map { it.codeStation }.toSet()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     Scaffold(
@@ -75,7 +76,7 @@ fun AddStationScreen(onBack: () -> Unit, vm: ManageViewModel = viewModel()) {
                 placeholder = { Text("Nom, commune ou n° de département") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focusManager.clearFocus() }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
             )
             Text(
@@ -94,7 +95,11 @@ fun AddStationScreen(onBack: () -> Unit, vm: ManageViewModel = viewModel()) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !already, role = Role.Button) { keyboard?.hide(); vm.pick(r) }
+                            .clickable(enabled = !already, role = Role.Button) {
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                                vm.pick(r)
+                            }
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
