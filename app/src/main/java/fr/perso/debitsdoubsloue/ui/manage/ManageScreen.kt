@@ -55,6 +55,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.perso.debitsdoubsloue.data.model.StationDef
+import fr.perso.debitsdoubsloue.ui.components.ReorderableList
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +92,11 @@ fun ManageScreen(onBack: () -> Unit, onAdd: () -> Unit, vm: ManageViewModel = vi
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             ReorderableList(
-                stations = list,
+                items = list,
+                itemKey = { it.codeStation },
+                group = { it.group },
+                title = { it.shortName },
+                subtitle = { it.label + if (!it.hasDischarge) " · hauteur seule" else "" },
                 onReorder = vm::reorder,
                 onEdit = { editing = it },
                 onDelete = { deleting = it },
@@ -122,112 +127,6 @@ fun ManageScreen(onBack: () -> Unit, onAdd: () -> Unit, vm: ManageViewModel = vi
             confirmButton = { TextButton(onClick = { vm.remove(st.codeStation); deleting = null }) { Text("Retirer") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Annuler") } },
         )
-    }
-}
-
-/** Liste réordonnable par glisser-déposer (poignée), avec actions d'accessibilité Monter/Descendre. */
-@Composable
-private fun ReorderableList(
-    stations: List<StationDef>,
-    onReorder: (List<StationDef>) -> Unit,
-    onEdit: (StationDef) -> Unit,
-    onDelete: (StationDef) -> Unit,
-) {
-    var items by remember(stations) { mutableStateOf(stations) }
-    var dragging by remember { mutableStateOf<String?>(null) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    val heights = remember { mutableStateMapOf<String, Int>() }
-
-    fun move(from: Int, to: Int) {
-        if (to !in items.indices || from == to) return
-        items = items.toMutableList().apply { add(to, removeAt(from)) }
-    }
-
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        items.forEachIndexed { index, st ->
-            key(st.codeStation) {
-                val isDragging = dragging == st.codeStation
-                val elevation by animateDpAsState(if (isDragging) 8.dp else 0.dp, label = "elev")
-                val showGroup = index == 0 || items[index - 1].group != st.group
-                Column(
-                    Modifier
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer { translationY = if (isDragging) offset else 0f }
-                        .onSizeChanged { heights[st.codeStation] = it.height },
-                ) {
-                    if (showGroup) {
-                        Text(
-                            st.group,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 4.dp),
-                        )
-                    }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .semantics {
-                                customActions = listOf(
-                                    CustomAccessibilityAction("Monter") {
-                                        val i = items.indexOf(st); move(i, i - 1); onReorder(items); true
-                                    },
-                                    CustomAccessibilityAction("Descendre") {
-                                        val i = items.indexOf(st); move(i, i + 1); onReorder(items); true
-                                    },
-                                )
-                            },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        elevation = CardDefaults.cardElevation(defaultElevation = elevation),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Outlined.DragHandle,
-                                contentDescription = "Déplacer ${st.shortName}",
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .padding(10.dp)
-                                    .pointerInput(st.codeStation) {
-                                        detectDragGestures(
-                                            onDragStart = { dragging = st.codeStation; offset = 0f },
-                                            onDragEnd = { dragging = null; offset = 0f; onReorder(items) },
-                                            onDragCancel = { dragging = null; offset = 0f; onReorder(items) },
-                                            onDrag = { change, amount ->
-                                                change.consume()
-                                                offset += amount.y
-                                                val i = items.indexOfFirst { it.codeStation == st.codeStation }
-                                                if (offset > 0 && i < items.lastIndex) {
-                                                    val h = heights[items[i + 1].codeStation] ?: 0
-                                                    if (h > 0 && offset > h / 2f) { move(i, i + 1); offset -= h }
-                                                } else if (offset < 0 && i > 0) {
-                                                    val h = heights[items[i - 1].codeStation] ?: 0
-                                                    if (h > 0 && -offset > h / 2f) { move(i, i - 1); offset += h }
-                                                }
-                                            },
-                                        )
-                                    },
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(st.shortName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    st.label + if (!st.hasDischarge) " · hauteur seule" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(onClick = { onEdit(st) }) { Icon(Icons.Outlined.Edit, "Modifier ${st.shortName}") }
-                            IconButton(onClick = { onDelete(st) }) {
-                                Icon(Icons.Outlined.DeleteOutline, "Retirer ${st.shortName}", tint = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

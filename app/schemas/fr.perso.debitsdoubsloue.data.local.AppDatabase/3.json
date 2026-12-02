@@ -1,0 +1,454 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "edbf1217d15d6f644f0687e9933e8fa1",
+    "entities": [
+      {
+        "tableName": "obs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`station` TEXT NOT NULL, `grandeur` TEXT NOT NULL, `t` INTEGER NOT NULL, `v` REAL NOT NULL, PRIMARY KEY(`station`, `grandeur`, `t`))",
+        "fields": [
+          {
+            "fieldPath": "station",
+            "columnName": "station",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grandeur",
+            "columnName": "grandeur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "v",
+            "columnName": "v",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "station",
+            "grandeur",
+            "t"
+          ]
+        }
+      },
+      {
+        "tableName": "elab",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`station` TEXT NOT NULL, `grandeur` TEXT NOT NULL, `day` INTEGER NOT NULL, `v` REAL NOT NULL, `statut` INTEGER, `qualification` INTEGER, PRIMARY KEY(`station`, `grandeur`, `day`))",
+        "fields": [
+          {
+            "fieldPath": "station",
+            "columnName": "station",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grandeur",
+            "columnName": "grandeur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "day",
+            "columnName": "day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "v",
+            "columnName": "v",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "statut",
+            "columnName": "statut",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "qualification",
+            "columnName": "qualification",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "station",
+            "grandeur",
+            "day"
+          ]
+        }
+      },
+      {
+        "tableName": "sync",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `lastFetch` INTEGER NOT NULL, `coveredFrom` INTEGER, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastFetch",
+            "columnName": "lastFetch",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coveredFrom",
+            "columnName": "coveredFrom",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
+        "tableName": "stats",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`station` TEXT NOT NULL, `kind` TEXT NOT NULL, `json` TEXT NOT NULL, `computedAt` INTEGER NOT NULL, PRIMARY KEY(`station`))",
+        "fields": [
+          {
+            "fieldPath": "station",
+            "columnName": "station",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "json",
+            "columnName": "json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "computedAt",
+            "columnName": "computedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "station"
+          ]
+        }
+      },
+      {
+        "tableName": "official",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`station` TEXT NOT NULL, `module` REAL, `qmna5` REAL, `q2` REAL, `q5` REAL, `q10` REAL, `q20` REAL, `q50` REAL, PRIMARY KEY(`station`))",
+        "fields": [
+          {
+            "fieldPath": "station",
+            "columnName": "station",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "module",
+            "columnName": "module",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "qmna5",
+            "columnName": "qmna5",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "q2",
+            "columnName": "q2",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "q5",
+            "columnName": "q5",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "q10",
+            "columnName": "q10",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "q20",
+            "columnName": "q20",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "q50",
+            "columnName": "q50",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "station"
+          ]
+        }
+      },
+      {
+        "tableName": "stations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`codeStation` TEXT NOT NULL, `codeSite` TEXT NOT NULL, `label` TEXT NOT NULL, `shortName` TEXT NOT NULL, `riverGroup` TEXT NOT NULL, `hasDischarge` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`codeStation`))",
+        "fields": [
+          {
+            "fieldPath": "codeStation",
+            "columnName": "codeStation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeSite",
+            "columnName": "codeSite",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shortName",
+            "columnName": "shortName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "riverGroup",
+            "columnName": "riverGroup",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hasDischarge",
+            "columnName": "hasDischarge",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "codeStation"
+          ]
+        }
+      },
+      {
+        "tableName": "piezos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bssId` TEXT NOT NULL, `codeBss` TEXT NOT NULL, `commune` TEXT NOT NULL, `departement` TEXT, `nappe` TEXT, `shortName` TEXT NOT NULL, `groupName` TEXT NOT NULL, `position` INTEGER NOT NULL, `altitude` REAL, `latitude` REAL, `longitude` REAL, PRIMARY KEY(`bssId`))",
+        "fields": [
+          {
+            "fieldPath": "bssId",
+            "columnName": "bssId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeBss",
+            "columnName": "codeBss",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "commune",
+            "columnName": "commune",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "departement",
+            "columnName": "departement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nappe",
+            "columnName": "nappe",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "shortName",
+            "columnName": "shortName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "groupName",
+            "columnName": "groupName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "altitude",
+            "columnName": "altitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "bssId"
+          ]
+        }
+      },
+      {
+        "tableName": "piezo_day",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bssId` TEXT NOT NULL, `day` INTEGER NOT NULL, `level` REAL NOT NULL, `depth` REAL, PRIMARY KEY(`bssId`, `day`))",
+        "fields": [
+          {
+            "fieldPath": "bssId",
+            "columnName": "bssId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "day",
+            "columnName": "day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "level",
+            "columnName": "level",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "depth",
+            "columnName": "depth",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "bssId",
+            "day"
+          ]
+        }
+      },
+      {
+        "tableName": "piezo_tr",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bssId` TEXT NOT NULL, `t` INTEGER NOT NULL, `level` REAL NOT NULL, `depth` REAL, PRIMARY KEY(`bssId`, `t`))",
+        "fields": [
+          {
+            "fieldPath": "bssId",
+            "columnName": "bssId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "level",
+            "columnName": "level",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "depth",
+            "columnName": "depth",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "bssId",
+            "t"
+          ]
+        }
+      },
+      {
+        "tableName": "piezo_seuils",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bssId` TEXT NOT NULL, `vigilance` REAL, `alerte` REAL, `alerteRenforcee` REAL, `crise` REAL, PRIMARY KEY(`bssId`))",
+        "fields": [
+          {
+            "fieldPath": "bssId",
+            "columnName": "bssId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vigilance",
+            "columnName": "vigilance",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "alerte",
+            "columnName": "alerte",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "alerteRenforcee",
+            "columnName": "alerteRenforcee",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "crise",
+            "columnName": "crise",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "bssId"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'edbf1217d15d6f644f0687e9933e8fa1')"
+    ]
+  }
+}

@@ -120,5 +120,39 @@ class AppScreenshotTest {
         waitText("Hauteurs", 180_000)
         Thread.sleep(2000)
         shot("11_ornans_stats")
+
+        // ---- Nappes
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        waitText("Rivières")
+        rule.onAllNodesWithText("Nappes", useUnmergedTree = true).onLast().performClick()
+        waitText("Arc-et-Senans", 120_000)
+        rule.waitUntil(120_000) { rule.onAllNodesWithText("m sous le sol", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(3000)
+        shot("20_nappes")
+        rule.waitUntil(30_000) {
+            runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Arc-et-Senans")) }.isSuccess
+        }
+        rule.onAllNodesWithText("Arc-et-Senans").onFirst().performClick()
+        waitText("Comparaison avec les années passées")
+        waitText("années passées à la même date", 180_000)
+        Thread.sleep(2000)
+        shot("21_piezo_situation")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.4f) }
+        shot("22_piezo_graphique")
+        rule.onAllNodesWithText("Statistiques").onFirst().performClick()
+        waitText("Années les plus basses")
+        shot("23_piezo_stats")
+        rule.onAllNodesWithText("Chronique").onFirst().performClick()
+        rule.onAllNodesWithText("Tout").onFirst().performClick()
+        waitText("Sur la période")
+        shot("24_piezo_chronique")
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        waitText("Nappes")
+        rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        rule.onAllNodesWithContentDescription("Gérer les piézomètres").onFirst().performClick()
+        waitText("Ajouter un piézomètre")
+        rule.onAllNodesWithText("Ajouter un piézomètre", useUnmergedTree = true).onFirst().performClick()
+        waitText("dans le département", 60_000)
+        shot("25_piezo_ajout")
     }
 }

@@ -60,6 +60,100 @@ data class StationEntity(
     val position: Int,
 )
 
+/** Piézomètre suivi. */
+@Entity(tableName = "piezos")
+data class PiezoEntity(
+    @PrimaryKey val bssId: String,
+    val codeBss: String,
+    val commune: String,
+    val departement: String?,
+    val nappe: String?,
+    val shortName: String,
+    val groupName: String,
+    val position: Int,
+    val altitude: Double?,
+    val latitude: Double?,
+    val longitude: Double?,
+)
+
+/** Niveau journalier (m NGF) et profondeur sous le sol (m). */
+@Entity(tableName = "piezo_day", primaryKeys = ["bssId", "day"])
+data class PiezoDayEntity(val bssId: String, val day: Long, val level: Double, val depth: Double?)
+
+/** Mesure temps réel (horaire), t en secondes epoch UTC – archivée localement. */
+@Entity(tableName = "piezo_tr", primaryKeys = ["bssId", "t"])
+data class PiezoTrEntity(val bssId: String, val t: Long, val level: Double, val depth: Double?)
+
+/** Seuils sécheresse (arrêté cadre départemental), en m NGF, saisis par l'utilisateur. */
+@Entity(tableName = "piezo_seuils")
+data class PiezoSeuilsEntity(
+    @PrimaryKey val bssId: String,
+    val vigilance: Double? = null,
+    val alerte: Double? = null,
+    val alerteRenforcee: Double? = null,
+    val crise: Double? = null,
+)
+
+@Dao
+interface PiezoDao {
+    @Query("SELECT * FROM piezos ORDER BY position")
+    fun observePiezos(): Flow<List<PiezoEntity>>
+
+    @Query("SELECT * FROM piezos ORDER BY position")
+    suspend fun piezos(): List<PiezoEntity>
+
+    @Query("SELECT * FROM piezos WHERE bssId = :id")
+    suspend fun piezo(id: String): PiezoEntity?
+
+    @Query("SELECT COUNT(*) FROM piezos")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putPiezos(list: List<PiezoEntity>)
+
+    @Query("DELETE FROM piezos WHERE bssId = :id")
+    suspend fun deletePiezo(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putDays(list: List<PiezoDayEntity>)
+
+    @Query("SELECT * FROM piezo_day WHERE bssId = :id AND day BETWEEN :from AND :to ORDER BY day")
+    suspend fun days(id: String, from: Long, to: Long): List<PiezoDayEntity>
+
+    @Query("SELECT * FROM piezo_day WHERE bssId = :id ORDER BY day DESC LIMIT 1")
+    suspend fun lastDay(id: String): PiezoDayEntity?
+
+    @Query("SELECT MIN(day) FROM piezo_day WHERE bssId = :id")
+    suspend fun firstDay(id: String): Long?
+
+    @Query("DELETE FROM piezo_day WHERE bssId = :id")
+    suspend fun deleteDays(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putTr(list: List<PiezoTrEntity>)
+
+    @Query("SELECT * FROM piezo_tr WHERE bssId = :id AND t >= :from ORDER BY t")
+    suspend fun tr(id: String, from: Long): List<PiezoTrEntity>
+
+    @Query("SELECT * FROM piezo_tr WHERE bssId = :id ORDER BY t DESC LIMIT 1")
+    suspend fun lastTr(id: String): PiezoTrEntity?
+
+    @Query("DELETE FROM piezo_tr WHERE bssId = :id")
+    suspend fun deleteTr(id: String)
+
+    @Query("SELECT * FROM piezo_seuils WHERE bssId = :id")
+    fun observeSeuils(id: String): Flow<PiezoSeuilsEntity?>
+
+    @Query("SELECT * FROM piezo_seuils WHERE bssId = :id")
+    suspend fun seuils(id: String): PiezoSeuilsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSeuils(s: PiezoSeuilsEntity)
+
+    @Query("DELETE FROM piezo_seuils WHERE bssId = :id")
+    suspend fun deleteSeuils(id: String)
+}
+
 @Dao
 interface HydroDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -158,13 +252,15 @@ interface HydroDao {
     entities = [
         ObsEntity::class, ElabEntity::class, SyncEntity::class, StatsEntity::class, OfficialEntity::class,
         StationEntity::class,
+        PiezoEntity::class, PiezoDayEntity::class, PiezoTrEntity::class, PiezoSeuilsEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HydroDao
+    abstract fun piezoDao(): PiezoDao
 
     companion object {
         fun build(context: Context): AppDatabase =

@@ -24,6 +24,11 @@ class ArchiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         for (st in stations) {
             runCatching { repo.refreshStation(st, hours = 48) }.onFailure { failures++ }
         }
+        // Nappes : niveaux journaliers manquants et temps réel (quelques Ko)
+        val pz = applicationContext.app.piezoRepository
+        val wifi = fr.perso.debitsdoubsloue.util.Net.isUnmetered(applicationContext)
+        val allowFull = wifi || !applicationContext.app.prefs.current().wifiOnly
+        for (p in pz.piezos()) runCatching { pz.refresh(p, allowFull) }
         return if (stations.isNotEmpty() && failures == stations.size && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }

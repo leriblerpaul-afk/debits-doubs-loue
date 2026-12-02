@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import fr.perso.debitsdoubsloue.data.HydroRepository
+import fr.perso.debitsdoubsloue.data.PiezoRepository
 import fr.perso.debitsdoubsloue.data.Prefs
 import fr.perso.debitsdoubsloue.data.UpdateChecker
 import fr.perso.debitsdoubsloue.data.local.AppDatabase
@@ -18,6 +19,7 @@ private val Context.dataStore by preferencesDataStore(name = "prefs")
 class DebitsApp : Application() {
     val database by lazy { AppDatabase.build(this) }
     val repository by lazy { HydroRepository(database.dao()) }
+    val piezoRepository by lazy { PiezoRepository(database.piezoDao(), database.dao()) }
     val prefs by lazy { Prefs(dataStore) }
     val updates by lazy { UpdateChecker(prefs) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

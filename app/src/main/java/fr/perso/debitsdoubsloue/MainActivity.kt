@@ -17,7 +17,25 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import fr.perso.debitsdoubsloue.data.Settings
 import fr.perso.debitsdoubsloue.data.ThemeMode
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Water
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
 import fr.perso.debitsdoubsloue.ui.home.HomeScreen
+import fr.perso.debitsdoubsloue.ui.nappes.NappesScreen
+import fr.perso.debitsdoubsloue.ui.nappes.PiezoAddScreen
+import fr.perso.debitsdoubsloue.ui.nappes.PiezoManageScreen
+import fr.perso.debitsdoubsloue.ui.nappes.PiezoScreen
 import fr.perso.debitsdoubsloue.ui.manage.AddStationScreen
 import fr.perso.debitsdoubsloue.ui.manage.ManageScreen
 import fr.perso.debitsdoubsloue.ui.settings.SettingsScreen
@@ -38,27 +56,62 @@ class MainActivity : ComponentActivity() {
             }
             DebitsTheme(darkTheme = dark) {
                 val nav = rememberNavController()
-                NavHost(
-                    navController = nav,
-                    startDestination = "home",
-                    enterTransition = { slideInHorizontally { it / 4 } + fadeIn() },
-                    exitTransition = { fadeOut() },
-                    popEnterTransition = { fadeIn() },
-                    popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() },
-                ) {
-                    composable("home") {
-                        HomeScreen(
-                            onOpenStation = { code -> nav.navigate("station/$code") },
-                            onManage = { nav.navigate("manage") },
-                            onSettings = { nav.navigate("settings") },
-                        )
+                val entry by nav.currentBackStackEntryAsState()
+                val route = entry?.destination?.route
+                val showBar = route == "home" || route == "nappes"
+                fun goTab(r: String) = nav.navigate(r) {
+                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                Scaffold(
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    bottomBar = {
+                        if (showBar) {
+                            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                                NavigationBarItem(
+                                    selected = route == "home", onClick = { goTab("home") },
+                                    icon = { Icon(Icons.Outlined.Water, null) }, label = { Text("Rivières") },
+                                )
+                                NavigationBarItem(
+                                    selected = route == "nappes", onClick = { goTab("nappes") },
+                                    icon = { Icon(Icons.Outlined.Layers, null) }, label = { Text("Nappes") },
+                                )
+                            }
+                        }
+                    },
+                ) { inner ->
+                    NavHost(
+                        navController = nav,
+                        startDestination = "home",
+                        modifier = Modifier.padding(bottom = inner.calculateBottomPadding()),
+                        enterTransition = { slideInHorizontally { it / 4 } + fadeIn() },
+                        exitTransition = { fadeOut() },
+                        popEnterTransition = { fadeIn() },
+                        popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() },
+                    ) {
+                        composable("home") {
+                            HomeScreen(
+                                onOpenStation = { code -> nav.navigate("station/$code") },
+                                onManage = { nav.navigate("manage") },
+                                onSettings = { nav.navigate("settings") },
+                            )
+                        }
+                        composable("nappes") {
+                            NappesScreen(
+                                onOpen = { id -> nav.navigate("piezo/$id") },
+                                onManage = { nav.navigate("piezo_manage") },
+                                onSettings = { nav.navigate("settings") },
+                            )
+                        }
+                        composable("station/{code}") { StationScreen(onBack = { nav.popBackStack() }) }
+                        composable("piezo/{id}") { PiezoScreen(onBack = { nav.popBackStack() }) }
+                        composable("manage") { ManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("add") }) }
+                        composable("add") { AddStationScreen(onBack = { nav.popBackStack() }) }
+                        composable("piezo_manage") { PiezoManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("piezo_add") }) }
+                        composable("piezo_add") { PiezoAddScreen(onBack = { nav.popBackStack() }) }
+                        composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
                     }
-                    composable("station/{code}") { StationScreen(onBack = { nav.popBackStack() }) }
-                    composable("manage") {
-                        ManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("add") })
-                    }
-                    composable("add") { AddStationScreen(onBack = { nav.popBackStack() }) }
-                    composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
                 }
             }
         }
