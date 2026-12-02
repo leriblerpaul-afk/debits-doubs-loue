@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
 class SecretStore(context: Context) {
     private val prefs = context.getSharedPreferences("secure", Context.MODE_PRIVATE)
     private val alias = "meteofrance_key"
-    private val _hasKey = MutableStateFlow(prefs.contains(PREF))
+    private val _hasKey = MutableStateFlow(prefs.contains(PREF) || testOverride != null)
     val hasKey: StateFlow<Boolean> = _hasKey.asStateFlow()
 
     private fun secretKey(): SecretKey {
@@ -45,7 +45,7 @@ class SecretStore(context: Context) {
         _hasKey.value = true
     }
 
-    fun load(): String? = runCatching {
+    fun load(): String? = testOverride ?: runCatching {
         val s = prefs.getString(PREF, null) ?: return null
         val (iv, ct) = s.split(":").let { Base64.decode(it[0], Base64.NO_WRAP) to Base64.decode(it[1], Base64.NO_WRAP) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -55,5 +55,9 @@ class SecretStore(context: Context) {
 
     fun clear() { prefs.edit().remove(PREF).apply(); _hasKey.value = false }
 
-    private companion object { const val PREF = "mf" }
+    companion object {
+        private const val PREF = "mf"
+        /** Uniquement pour les tests de captures (Robolectric n'a pas d'Android Keystore). */
+        @Volatile var testOverride: String? = null
+    }
 }

@@ -120,6 +120,8 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
       - name: Captures
+        env:
+          MF_API_KEY: ${{ secrets.MF_API_KEY }}
         run: |
           mkdir -p "$RUNNER_TEMP/captures"
           SCREENSHOTS="$RUNNER_TEMP/captures" ./gradlew :app:testDebugUnitTest --tests '*AppScreenshotTest*' || true

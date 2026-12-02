@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onFirst
@@ -160,6 +161,7 @@ class AppScreenshotTest {
     }
 
     @Test fun carte() {
+        System.getenv("MF_API_KEY")?.takeIf { it.isNotBlank() }?.let { fr.perso.debitsdoubsloue.meteo.SecretStore.testOverride = it }
         waitText("Pluie")
         rule.onAllNodesWithText("Pluie", useUnmergedTree = true).onLast().performClick()
         waitText("Cours d'eau")
@@ -183,8 +185,27 @@ class AppScreenshotTest {
             }
         }.onFailure { println("TUILE DIRECTE : échec $it") }
         shot("30_pluie")
-        rule.onAllNodesWithText("Saisir ma clé", substring = true, useUnmergedTree = true).onFirst().performClick()
-        waitText("Météo-France (module Pluie)")
-        shot("31_reglages_mf")
+        if (fr.perso.debitsdoubsloue.meteo.SecretStore.testOverride != null) {
+            runCatching { waitText("Prévision", 120_000) }
+            rule.waitUntil(180_000) { rule.onAllNodesWithText("Chargement", substring = true).fetchSemanticsNodes().isEmpty() }
+            Thread.sleep(2000)
+            shot("32_pluie_previsions")
+            rule.onAllNodesWithText("Cumul", useUnmergedTree = true).onFirst().performClick()
+            rule.onAllNodesWithText("Prévu 24 h", useUnmergedTree = true).onFirst().performClick()
+            runCatching { waitText("Prévu 24 h :", 120_000) }
+            Thread.sleep(2000)
+            shot("33_pluie_cumul_prevu")
+            rule.onAllNodesWithText("Tombé 24 h", useUnmergedTree = true).onFirst().performClick()
+            Thread.sleep(3000)
+            shot("34_pluie_cumul_tombe")
+            rule.onAllNodesWithText("Intensité", useUnmergedTree = true).onFirst().performClick()
+            rule.onRoot().performTouchInput { click(center) }
+            Thread.sleep(2000)
+            shot("35_pluie_point")
+        } else {
+            rule.onAllNodesWithText("Saisir ma clé", substring = true, useUnmergedTree = true).onFirst().performClick()
+            waitText("Météo-France (module Pluie)")
+            shot("31_reglages_mf")
+        }
     }
 }

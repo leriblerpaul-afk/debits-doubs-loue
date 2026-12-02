@@ -24,6 +24,7 @@ class DebitsApp : Application() {
     val updates by lazy { UpdateChecker(prefs) }
     val secrets by lazy { fr.perso.debitsdoubsloue.meteo.SecretStore(this) }
     val meteoFrance by lazy { fr.perso.debitsdoubsloue.meteo.MeteoFranceClient(secrets) }
+    val meteo by lazy { fr.perso.debitsdoubsloue.meteo.MeteoRepository(this, meteoFrance) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {

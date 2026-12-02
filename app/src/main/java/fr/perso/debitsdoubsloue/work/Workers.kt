@@ -48,6 +48,26 @@ class StatsWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
     companion object { const val KEY_FORCE = "force" }
 }
 
+/** Préchargement des prévisions de pluie (si l'onglet Pluie a servi dans les 48 h). */
+class RainPrefetchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext.app
+        val s = app.prefs.current()
+        runCatching { app.meteo.purge(s.rainCacheDays) }
+        if (!app.secrets.hasKey.value) return Result.success()
+        if (System.currentTimeMillis() - app.prefs.rainOpenedAt() > 48 * 3600_000L) return Result.success()
+        return runCatching {
+            val frames = app.meteo.futureFrames("AUTO")
+            // AROME-PI complet + 24 premières heures d'AROME : l'essentiel de la frise (cache disque)
+            frames.filter { it.end.epochSecond - System.currentTimeMillis() / 1000 <= 24 * 3600 }.forEach { f ->
+                app.meteo.modelGrid(f.model!!, f.run!!, f.window!!, f.end)
+            }
+            app.meteo.radar()
+            Result.success()
+        }.getOrElse { if (runAttemptCount < 2) Result.retry() else Result.success() }
+    }
+}
+
 object Workers {
     private fun bulkConstraints(s: Settings) = Constraints.Builder()
         .setRequiredNetworkType(if (s.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
@@ -74,6 +94,18 @@ object Workers {
                     .build(),
             )
         }
+        wm.enqueueUniquePeriodicWork(
+            "rain-prefetch",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<RainPrefetchWorker>(1, TimeUnit.HOURS)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(if (s.rainPrefetchWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                        .setRequiresBatteryNotLow(true)
+                        .build(),
+                )
+                .build(),
+        )
         wm.enqueueUniquePeriodicWork(
             "stats-monthly",
             ExistingPeriodicWorkPolicy.UPDATE,

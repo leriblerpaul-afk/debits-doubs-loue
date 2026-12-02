@@ -119,7 +119,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
     fun setOpacity(v: Float) = viewModelScope.launch { app.prefs.setRainOpacity(v) }
     fun setSource(v: String) = viewModelScope.launch { app.prefs.setRainSource(v) }
-    fun setPrefetchWifi(v: Boolean) = viewModelScope.launch { app.prefs.setRainPrefetchWifiOnly(v) }
+    fun setPrefetchWifi(v: Boolean) = viewModelScope.launch { app.prefs.setRainPrefetchWifiOnly(v); reschedule() }
     fun setCacheDays(v: Int) = viewModelScope.launch { app.prefs.setRainCacheDays(v) }
 }
 

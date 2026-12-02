@@ -289,3 +289,26 @@ class RealMeteoFilesTest {
         assertEquals(4.845, t.west, 1e-6); assertEquals(47.955, t.north, 1e-6) // centres de mailles (PixelIsPoint)
     }
 }
+
+class MeteoParsersTest {
+    private fun res(n: String) = javaClass.classLoader!!.getResourceAsStream(n).readBytes()
+
+    @Test fun vigilanceDoubsJura() {
+        val v = fr.perso.debitsdoubsloue.meteo.MeteoRepository.parseVigilance(res("vigilance.json").decodeToString())
+        assertEquals(setOf("25", "39"), v.map { it.dept }.toSet())
+        assertEquals(4, v.size) // aujourd'hui et demain pour chaque département
+        assertTrue(v.all { it.color in 1..4 })
+        assertTrue(v.any { it.period == "demain" })
+    }
+
+    @Test fun radarRelayFormat() {
+        val p = fr.perso.debitsdoubsloue.meteo.MeteoRepository.parseRadar(res("radar_q15.bin.gz"))
+        assertEquals(24, p.grids.size)
+        val g = p.grids.last()
+        assertEquals(261, g.width); assertEquals(146, g.height)
+        assertEquals(4.845, g.west, 1e-6); assertEquals(47.955, g.north, 1e-6)
+        assertEquals(0, p.ends.last() % 900) // fin alignée sur le quart d'heure
+        assertEquals(1, p.counts.last())       // une image 5 min dans le quart d'heure en cours
+        assertTrue(p.grids.first().values.all { it.isNaN() }) // pas encore de données il y a 6 h
+    }
+}
