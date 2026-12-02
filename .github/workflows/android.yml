@@ -124,7 +124,7 @@ jobs:
           MF_API_KEY: ${{ secrets.MF_API_KEY }}
         run: |
           mkdir -p "$RUNNER_TEMP/captures"
-          SCREENSHOTS="$RUNNER_TEMP/captures" ./gradlew :app:testDebugUnitTest --tests '*AppScreenshotTest*' || true
+          SCREENSHOTS="$RUNNER_TEMP/captures" ./gradlew :app:testDebugUnitTest --tests '*AppScreenshotTest*' --rerun || true
           ls -la "$RUNNER_TEMP/captures"
       - uses: actions/upload-artifact@v4
         with:
