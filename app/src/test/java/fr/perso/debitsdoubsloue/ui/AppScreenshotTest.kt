@@ -259,7 +259,7 @@ class AppScreenshotTest {
         scrollTo("Crues historiques")
         shot("45_crue_historique")
         back()
-        waitText("Vigilance crues")
+        waitText("Mes alertes")
         rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.onAllNodesWithContentDescription("Gérer les stations VigiCrues").onFirst().performClick()
         waitText("Ajouter une station")
@@ -272,7 +272,8 @@ class AppScreenshotTest {
         shot("47_crues_ajout")
         back()
         back()
-        waitText("Vigilance crues")
+        rule.waitUntil(30_000) { rule.onAllNodesWithContentDescription("Gérer les stations VigiCrues").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.onAllNodesWithContentDescription("Réglages").onFirst().performClick()
         scrollTo("Crues et alertes")
         shot("48_reglages_crues")
