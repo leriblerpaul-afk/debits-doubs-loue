@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -89,6 +91,17 @@ fun AddStationScreen(onBack: () -> Unit, vm: ManageViewModel = viewModel()) {
             search.error?.let {
                 Text(it, color = EtatColors.Basses, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(20.dp))
             }
+            val c = candidate
+            if (c != null) {
+                AddPanel(
+                    c = c,
+                    groups = (stations.orEmpty().map { it.group } + c.group).distinct(),
+                    onEdit = vm::editCandidate,
+                    onCancel = vm::cancelCandidate,
+                    onConfirm = { vm.confirmCandidate(onDone = onBack) },
+                )
+                return@Column
+            }
             LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                 items(search.results, key = { it.codeStation }) { r ->
                     val already = r.codeStation in followed
@@ -128,29 +141,43 @@ fun AddStationScreen(onBack: () -> Unit, vm: ManageViewModel = viewModel()) {
         }
     }
 
-    candidate?.let { c ->
-        EditStationDialog(
-            title = "Ajouter cette station",
-            initialName = c.shortName,
-            initialGroup = c.group,
-            groups = (stations.orEmpty().map { it.group } + c.group).distinct(),
-            subtitle = c.dto.libelle,
-            onDismiss = vm::cancelCandidate,
-            onConfirm = { name, group -> vm.editCandidate(name, group); vm.confirmCandidate(onDone = onBack) },
-            confirmLabel = "Ajouter",
-            confirmEnabled = c.hasDischarge != null,
-            extra = {
-                Text(
-                    when (c.hasDischarge) {
-                        null -> "Vérification des mesures disponibles…"
-                        true -> "✓ Hauteur et débit : mêmes infos que les autres stations (direct, historique, statistiques)."
-                        false -> "Station de hauteur : pas de débit mesuré (hauteurs et statistiques de hauteur uniquement)."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (c.hasDischarge == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            },
-        )
+}
+
+@Composable
+private fun AddPanel(
+    c: Candidate,
+    groups: List<String>,
+    onEdit: (String, String) -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+            Text("Ajouter cette station", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(c.dto.libelle ?: c.dto.codeStation, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                when (c.hasDischarge) {
+                    null -> "Vérification des mesures disponibles…"
+                    true -> "✓ Hauteur et débit : mêmes infos que les autres stations (direct, historique, statistiques)."
+                    false -> "Station de hauteur : pas de débit mesuré (hauteurs et statistiques de hauteur uniquement)."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (c.hasDischarge == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (c.hasDischarge == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+            StationFields(c.shortName, { onEdit(it, c.group) }, c.group, { onEdit(c.shortName, it) }, groups)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                androidx.compose.material3.TextButton(onClick = onCancel) { Text("Annuler") }
+                androidx.compose.material3.Button(onClick = onConfirm, enabled = c.hasDischarge != null) { Text("Ajouter") }
+            }
+        }
     }
 }

@@ -245,6 +245,7 @@ fun EditStationDialog(
     confirmEnabled: Boolean = true,
     extra: @Composable () -> Unit = {},
 ) {
+    // (Utilisé pour la modification d'une station existante.)
     var name by remember { mutableStateOf(initialName) }
     var group by remember { mutableStateOf(initialGroup) }
     AlertDialog(
@@ -254,29 +255,41 @@ fun EditStationDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 extra()
-                androidx.compose.material3.OutlinedTextField(
-                    value = name, onValueChange = { name = it }, singleLine = true,
-                    label = { Text("Nom court (affiché sur l'accueil)") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-                androidx.compose.material3.OutlinedTextField(
-                    value = group, onValueChange = { group = it }, singleLine = true,
-                    label = { Text("Groupe (cours d'eau)") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-                if (groups.isNotEmpty()) {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 6.dp),
-                    ) {
-                        groups.forEach { g ->
-                            androidx.compose.material3.FilterChip(selected = g == group, onClick = { group = g }, label = { Text(g) })
-                        }
-                    }
-                }
+                StationFields(name, { name = it }, group, { group = it }, groups)
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(name, group) }, enabled = confirmEnabled) { Text(confirmLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
     )
+}
+
+/** Champs nom court + groupe, avec les groupes existants en raccourci. */
+@Composable
+fun StationFields(
+    name: String,
+    onName: (String) -> Unit,
+    group: String,
+    onGroup: (String) -> Unit,
+    groups: List<String>,
+) {
+    androidx.compose.material3.OutlinedTextField(
+        value = name, onValueChange = onName, singleLine = true,
+        label = { Text("Nom court (affiché sur l'accueil)") },
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    )
+    androidx.compose.material3.OutlinedTextField(
+        value = group, onValueChange = onGroup, singleLine = true,
+        label = { Text("Groupe (cours d'eau)") },
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    )
+    if (groups.isNotEmpty()) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 6.dp),
+        ) {
+            groups.forEach { g ->
+                androidx.compose.material3.FilterChip(selected = g == group, onClick = { onGroup(g) }, label = { Text(g) })
+            }
+        }
+    }
 }

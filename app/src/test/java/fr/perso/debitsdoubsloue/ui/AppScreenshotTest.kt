@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import fr.perso.debitsdoubsloue.MainActivity
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
@@ -97,10 +98,10 @@ class AppScreenshotTest {
         waitText("La Loue à Ornans", 60_000)
         shot("07_recherche")
         rule.onAllNodesWithText("La Loue à Ornans").onFirst().performClick()
-        waitText("Vérification", 10_000)
+        waitText("Ajouter cette station", 20_000)
         rule.waitUntil(60_000) { rule.onAllNodesWithText("Vérification", substring = true).fetchSemanticsNodes().isEmpty() }
         shot("08_ajout")
-        rule.onAllNodesWithText("Ajouter", useUnmergedTree = true).onFirst().performClick()
+        rule.onAllNodesWithText("Ajouter", useUnmergedTree = true).onLast().performClick()
         waitText("Gérer les stations")
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Mes stations", 30_000)
