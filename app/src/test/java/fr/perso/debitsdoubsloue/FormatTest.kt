@@ -26,3 +26,13 @@ class PlaceNameTest {
         assertEquals("Lavans-lès-Dole", Format.placeName("LAVANS-LÈS-DOLE"))
     }
 }
+
+class AxisLabelTest {
+    @Test fun decimalsFollowTickStep() {
+        assertEquals("0", fr.perso.debitsdoubsloue.ui.charts.axisLabel(0.0, 100.0))
+        assertEquals("1 000", fr.perso.debitsdoubsloue.ui.charts.axisLabel(1000.0, 500.0))
+        assertEquals("2,5", fr.perso.debitsdoubsloue.ui.charts.axisLabel(2.5, 0.5))
+        assertEquals("0,05", fr.perso.debitsdoubsloue.ui.charts.axisLabel(0.05, 0.05))
+        assertEquals("5", fr.perso.debitsdoubsloue.ui.charts.axisLabel(5.0, 5.0))
+    }
+}

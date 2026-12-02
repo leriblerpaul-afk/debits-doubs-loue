@@ -93,14 +93,8 @@ fun HistoryTab(vm: StationViewModel) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(onClick = { picking = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.CalendarMonth, null)
-                    Text("  Du ${Time.day(s.from.coerceAtLeast(s.bounds?.first ?: s.from))}", maxLines = 1)
-                }
-                OutlinedButton(onClick = { picking = false }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.CalendarMonth, null)
-                    Text("  Au ${Time.day(s.to)}", maxLines = 1)
-                }
+                DateButton("Du", Time.day(s.from.coerceAtLeast(s.bounds?.first ?: s.from)), Modifier.weight(1f)) { picking = true }
+                DateButton("Au", Time.day(s.to), Modifier.weight(1f)) { picking = false }
             }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -214,6 +208,17 @@ fun HistoryTab(vm: StationViewModel) {
                 if (start) vm.setHistoryRange(d, s.to) else vm.setHistoryRange(s.from.coerceAtLeast(s.bounds?.first ?: s.from), d)
             },
         )
+    }
+}
+
+@Composable
+private fun DateButton(label: String, date: String, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+        Icon(Icons.Outlined.CalendarMonth, null, Modifier.padding(end = 8.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(date, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
     }
 }
 

@@ -244,11 +244,12 @@ private fun DrawScope.drawChart(
     // Grille et graduations Y
     val yTicks = if (logY) logTicks(10.0.pow(lo), 10.0.pow(hi)) else niceTicks(lo, hi, 4)
     val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+    val tickStep = if (yTicks.size >= 2) yTicks[1] - yTicks[0] else abs(yTicks.firstOrNull() ?: 1.0)
     yTicks.forEach { v ->
         val y = py(v)
         if (y in top - 1..top + h + 1) {
             drawLine(gridColor, Offset(left, y), Offset(left + w, y), 1f, pathEffect = dash)
-            val t = measurer.measure(yFormatter(v), labelStyle)
+            val t = measurer.measure(axisLabel(v, if (logY) v else tickStep), labelStyle)
             drawText(t, topLeft = Offset(left - t.size.width - 6.dp.toPx(), y - t.size.height / 2))
         }
     }
@@ -336,6 +337,16 @@ private fun DrawScope.drawChart(
             drawText(t2, topLeft = Offset(bx + 8.dp.toPx(), by + 5.dp.toPx() + t1.size.height))
         }
     }
+}
+
+private val axisSymbols = java.text.DecimalFormatSymbols(java.util.Locale.FRANCE).apply { groupingSeparator = '\u202F' }
+
+/** Libellé d'axe avec juste assez de décimales pour le pas des graduations (0, 0,5, 1 000…). */
+internal fun axisLabel(v: Double, step: Double): String {
+    val s = abs(step).takeIf { it > 0 } ?: 1.0
+    val decimals = (-kotlin.math.floor(log10(s) + 1e-9)).toInt().coerceIn(0, 3)
+    val pattern = if (decimals == 0) "#,##0" else "#,##0." + "0".repeat(decimals)
+    return java.text.DecimalFormat(pattern, axisSymbols).format(v)
 }
 
 private inline fun DrawScope.clipRectSafe(l: Float, t: Float, w: Float, h: Float, block: DrawScope.() -> Unit) {

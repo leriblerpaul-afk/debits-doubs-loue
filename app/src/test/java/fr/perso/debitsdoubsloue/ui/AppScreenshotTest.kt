@@ -65,9 +65,9 @@ class AppScreenshotTest {
         waitText("Valeurs caractéristiques", 300_000)
         waitText("Ce débit est dépassé", 60_000)
         shot("03_stats")
-        repeat(2) { rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.2f) } }
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.45f) }
         shot("03b_stats_suite")
-        repeat(3) { rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.2f) } }
+        repeat(1) { rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.2f) } }
         shot("03c_stats_fin")
         rule.onAllNodesWithText("Historique").onFirst().performClick()
         waitText("Synthèse", 300_000)
@@ -75,7 +75,7 @@ class AppScreenshotTest {
         rule.onAllNodesWithText("Infos").onFirst().performClick()
         waitText("Localisation")
         shot("05_infos")
-        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Mes stations")
         rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.onAllNodesWithContentDescription("Liste compacte").onFirst().performClick()
