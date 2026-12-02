@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: radar
@@ -67,4 +68,23 @@ jobs:
             git add .github/keepalive.txt
             git commit -m "Maintien du relais radar"
             git push
+          fi
+
+      # Secours : si la planification GitHub n'a rien lancé depuis 20 minutes (cela arrive,
+      # surtout sur un dépôt récent), le relais se relance lui-même dans 4 minutes.
+      # Dès que la planification fonctionne, ce relais de secours s'arrête de lui-même.
+      - name: Relance de secours
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          last=$(gh run list -R "$GITHUB_REPOSITORY" -w radar.yml -e schedule -L 1 --json createdAt -q '.[0].createdAt' 2>/dev/null || true)
+          age=999999
+          if [ -n "$last" ]; then age=$(( $(date +%s) - $(date -d "$last" +%s) )); fi
+          if [ "$age" -gt 1200 ]; then
+            echo "Planification GitHub inactive depuis ${age} s : relance dans 4 min"
+            sleep 240
+            gh workflow run radar.yml -R "$GITHUB_REPOSITORY" --ref main
+          else
+            echo "Planification GitHub active (dernier passage il y a ${age} s)"
           fi
