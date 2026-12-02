@@ -133,7 +133,8 @@ object IgnTiles {
     fun get(key: String): ImageBitmap? = cache.get(key)
 
     @Volatile var requested = 0; private set
-    fun debugState() = "demandées=$requested en cours=${pending.size} chargées=$loaded échecs=$failed erreur=$lastError"
+    @Volatile var lastDraw: String? = null
+    fun debugState() = "dessin[$lastDraw] demandées=$requested en cours=${pending.size} chargées=$loaded échecs=$failed erreur=$lastError"
 
     fun request(scope: CoroutineScope, layer: BaseLayer, z: Int, x: Int, y: Int, onLoaded: () -> Unit) {
         val key = "${layer.layer}/$z/$x/$y"
@@ -215,6 +216,7 @@ fun TileMap(
             val x0 = floor(left / tileSize).toInt(); val y0 = floor(top / tileSize).toInt()
             val x1 = floor((left + size.width) / tileSize).toInt(); val y1 = floor((top + size.height) / tileSize).toInt()
             val n = 1 shl z
+            IgnTiles.lastDraw = "z=$z zoom=${state.zoom} lon=${state.lon} lat=${state.lat} x=$x0..$x1 y=$y0..$y1 taille=${size.width}x${size.height}"
             for (ty in y0..y1) for (tx in x0..x1) {
                 if (ty !in 0 until n) continue
                 val wx = ((tx % n) + n) % n
