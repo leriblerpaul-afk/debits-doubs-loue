@@ -53,9 +53,14 @@ fun PluieScreen(onOpenStation: (String) -> Unit, onSettings: () -> Unit, vm: Plu
     val stations by vm.stations.collectAsStateWithLifecycle()
     val measurer = rememberTextMeasurer()
     val b = vm.layers.bounds
-    val map = remember { MapState((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 7.5) }
-    var fitted by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    LaunchedEffect(map.size) { if (map.size.width > 0 && !fitted) { map.fit(b[0], b[1], b[2], b[3]); fitted = true } }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val map = remember {
+        MapState((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 8.0).apply {
+            fitTop = 56 * density
+            fitBottom = 150 * density
+            requestFit(b[0], b[1], b[2], b[3])
+        }
+    }
     val base = runCatching { BaseLayer.valueOf(s.baseLayer) }.getOrDefault(BaseLayer.GRIS)
 
     TileMap(
@@ -89,7 +94,7 @@ fun PluieScreen(onOpenStation: (String) -> Unit, onSettings: () -> Unit, vm: Plu
             }
         }
         SmallFloatingActionButton(
-            onClick = { map.fit(b[0], b[1], b[2], b[3]) },
+            onClick = { map.requestFit(b[0], b[1], b[2], b[3]) },
             modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp),
             containerColor = Color.White,
         ) { Icon(Icons.Outlined.MyLocation, "Recentrer sur le bassin") }

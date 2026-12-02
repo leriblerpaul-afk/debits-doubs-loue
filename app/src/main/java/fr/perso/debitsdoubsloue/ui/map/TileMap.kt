@@ -89,14 +89,36 @@ class MapState(lon: Double, lat: Double, zoom: Double) {
 
     fun projector() = Projector(lon, lat, zoom, size)
 
+    private var pendingFit: DoubleArray? = null
+    /** Marges (px) réservées en haut et en bas (boutons, panneau) lors du cadrage. */
+    var fitTop = 0f
+    var fitBottom = 0f
+
+    /** Cadre l'emprise dès que la taille de la carte est connue. */
+    fun requestFit(w: Double, s: Double, e: Double, n: Double) {
+        pendingFit = doubleArrayOf(w, s, e, n)
+        if (size.width > 0) applyPendingFit()
+    }
+
+    fun applyPendingFit() {
+        val f = pendingFit ?: return
+        if (size.width == 0) return
+        pendingFit = null
+        fit(f[0], f[1], f[2], f[3])
+    }
+
     /** Ajuste la vue pour contenir l'emprise (ouest, sud, est, nord). */
     fun fit(w: Double, s: Double, e: Double, n: Double, padPx: Float = 24f) {
         if (size.width == 0) return
-        lon = (w + e) / 2
-        lat = WebMercator.lat((WebMercator.worldY(n, 0.0) + WebMercator.worldY(s, 0.0)) / 2, 0.0)
         val spanX = WebMercator.worldX(e, 0.0) - WebMercator.worldX(w, 0.0)
         val spanY = WebMercator.worldY(s, 0.0) - WebMercator.worldY(n, 0.0)
-        zoom = min(log2((size.width - 2 * padPx) / spanX), log2((size.height - 2 * padPx) / spanY)).coerceIn(5.0, 16.0)
+        val availH = (size.height - fitTop - fitBottom - 2 * padPx).coerceAtLeast(100f)
+        val z = min(log2((size.width - 2 * padPx) / spanX), log2(availH / spanY)).coerceIn(5.0, 16.0)
+        // centre décalé pour tenir compte des marges haut/bas
+        val cyWorld = (WebMercator.worldY(n, z) + WebMercator.worldY(s, z)) / 2 + (fitBottom - fitTop) / 2
+        zoom = z
+        lon = (w + e) / 2
+        lat = WebMercator.lat(cyWorld, z)
     }
 }
 
@@ -211,7 +233,7 @@ fun TileMap(
         Canvas(
             Modifier
                 .fillMaxSize()
-                .onSizeChanged { state.size = it }
+                .onSizeChanged { state.size = it; state.applyPendingFit() }
                 .pointerInput(state) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
                         val p = state.projector()
