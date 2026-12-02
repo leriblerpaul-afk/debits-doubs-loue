@@ -208,3 +208,84 @@ class RateLimiterTest {
         assertTrue(now - before >= 5_000)           // pause après 429
     }
 }
+
+/** Petit écrivain GRIB2 (simple packing) pour les tests. */
+object GribWriter {
+    fun write(ni: Int, nj: Int, values: DoubleArray, la1: Double, lo1: Double, d: Double, scan: Int = 0, nbits: Int = 16, e: Int = -10, bitmap: BooleanArray? = null): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        fun sec(num: Int, body: ByteArray) {
+            val bb = ByteBuffer.allocate(5 + body.size); bb.putInt(5 + body.size); bb.put(num.toByte()); bb.put(body); out.write(bb.array())
+        }
+        fun sm32(v: Long): Int = if (v < 0) ((-v).toInt() or Int.MIN_VALUE) else v.toInt()
+        val la2 = if (scan and 0x40 != 0) la1 + (nj - 1) * d else la1 - (nj - 1) * d
+        val lo2 = lo1 + (ni - 1) * d
+        out.write(byteArrayOf('G'.code.toByte(), 'R'.code.toByte(), 'I'.code.toByte(), 'B'.code.toByte(), 0, 0, 0, 2) + ByteArray(8))
+        sec(1, ByteArray(16))
+        val s3 = ByteBuffer.allocate(67) // octets 6..72
+        s3.put(0); s3.putInt(ni * nj); s3.put(0); s3.put(0); s3.putShort(0) // 6..14
+        s3.position(30 - 5); s3.putInt(ni); s3.putInt(nj)
+        s3.position(46 - 5); s3.putInt(sm32((la1 * 1e6).toLong())); s3.putInt(sm32((lo1 * 1e6).toLong())); s3.put(48)
+        s3.putInt(sm32((la2 * 1e6).toLong())); s3.putInt(sm32((lo2 * 1e6).toLong()))
+        s3.putInt((d * 1e6).toInt()); s3.putInt((d * 1e6).toInt()); s3.put(scan.toByte())
+        sec(3, s3.array())
+        sec(4, ByteArray(29))
+        val present = values.indices.filter { bitmap?.get(it) ?: true }
+        val s5 = ByteBuffer.allocate(16); s5.putInt(present.size); s5.putShort(0); s5.putFloat(0f)
+        s5.putShort((if (e < 0) (-e or 0x8000) else e).toShort()); s5.putShort(0); s5.put(nbits.toByte()); s5.put(0)
+        sec(5, s5.array())
+        if (bitmap == null) sec(6, byteArrayOf(255.toByte())) else {
+            val bm = ByteArray((values.size + 7) / 8); bitmap.forEachIndexed { i, v -> if (v) bm[i / 8] = (bm[i / 8].toInt() or (1 shl (7 - i % 8))).toByte() }
+            sec(6, byteArrayOf(0) + bm)
+        }
+        val bits = java.util.BitSet(); var pos = 0
+        for (i in present) { val x = Math.round(values[i] / Math.pow(2.0, e.toDouble())); for (k in nbits - 1 downTo 0) { if ((x shr k) and 1L == 1L) bits.set(pos); pos++ } }
+        val data = ByteArray((pos + 7) / 8); for (i in 0 until pos) if (bits[i]) data[i / 8] = (data[i / 8].toInt() or (1 shl (7 - i % 8))).toByte()
+        sec(7, data)
+        out.write("7777".toByteArray())
+        return out.toByteArray()
+    }
+}
+
+class Grib2Test {
+    private val ni = 4; private val nj = 3
+    private val v = DoubleArray(ni * nj) { it * 0.25 }
+
+    @Test fun simplePackingNorthToSouth() {
+        val g = fr.perso.debitsdoubsloue.meteo.Grib2.decode(GribWriter.write(ni, nj, v, la1 = 47.95, lo1 = 4.855, d = 0.01))
+        assertEquals(4, g.width); assertEquals(3, g.height)
+        assertArrayEquals(v.map { it.toFloat() }.toFloatArray(), g.values, 1e-3f)
+        assertEquals(4.85, g.west, 1e-6); assertEquals(47.955, g.north, 1e-6)
+        assertEquals(v[1 * ni + 2].toFloat(), g.valueAt(4.876, 47.94)!!, 1e-3f)
+    }
+
+    @Test fun southToNorthIsFlipped() {
+        // ligne 0 du fichier = sud
+        val g = fr.perso.debitsdoubsloue.meteo.Grib2.decode(GribWriter.write(ni, nj, v, la1 = 46.5, lo1 = 4.85, d = 0.01, scan = 0x40))
+        assertEquals(v[2 * ni].toFloat(), g.values[0], 1e-3f) // nord-ouest = dernière ligne du fichier
+    }
+
+    @Test fun bitmapGivesNaN() {
+        val bm = BooleanArray(ni * nj) { it != 5 }
+        val g = fr.perso.debitsdoubsloue.meteo.Grib2.decode(GribWriter.write(ni, nj, v, 47.95, 4.85, 0.01, bitmap = bm))
+        assertTrue(g.values[5].isNaN())
+        assertEquals(v[6].toFloat(), g.values[6], 1e-3f)
+    }
+
+    @Test(expected = fr.perso.debitsdoubsloue.meteo.Grib2.FormatException::class)
+    fun rejectsGarbage() { fr.perso.debitsdoubsloue.meteo.Grib2.decode(ByteArray(40)) }
+}
+
+/** Fichiers réels Météo-France (AROME, PT1H, même champ en GRIB2 et en GeoTIFF float64). */
+class RealMeteoFilesTest {
+    private fun res(n: String) = javaClass.classLoader!!.getResourceAsStream(n).readBytes()
+
+    @Test fun gribAndTiffAgree() {
+        val g = fr.perso.debitsdoubsloue.meteo.Grib2.decode(res("arome_pt1h.grb"))
+        val t = GeoTiff.decode(res("arome_pt1h.tif"))
+        assertEquals(261, g.width); assertEquals(146, g.height)
+        assertEquals(t.width, g.width); assertEquals(t.height, g.height)
+        assertEquals(t.west, g.west, 1e-4); assertEquals(t.north, g.north, 1e-4)
+        for (i in g.values.indices) assertEquals(t.values[i], g.values[i], 1e-4f)
+        assertEquals(4.845, t.west, 1e-6); assertEquals(47.955, t.north, 1e-6) // centres de mailles (PixelIsPoint)
+    }
+}
