@@ -154,5 +154,18 @@ class AppScreenshotTest {
         rule.onAllNodesWithText("Ajouter un piézomètre", useUnmergedTree = true).onFirst().performClick()
         waitText("dans le département", 60_000)
         shot("25_piezo_ajout")
+
+        // ---- Pluie
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        waitText("Pluie")
+        rule.onAllNodesWithText("Pluie", useUnmergedTree = true).onLast().performClick()
+        waitText("Cours d'eau")
+        Thread.sleep(12_000)
+        rule.waitForIdle()
+        shot("30_pluie")
+        rule.onAllNodesWithText("Saisir ma clé", useUnmergedTree = true).onFirst().performClick()
+        waitText("Météo-France (module Pluie)")
+        shot("31_reglages_mf")
     }
 }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Umbrella
+import fr.perso.debitsdoubsloue.ui.pluie.PluieScreen
 import androidx.compose.material.icons.outlined.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +60,7 @@ class MainActivity : ComponentActivity() {
                 val nav = rememberNavController()
                 val entry by nav.currentBackStackEntryAsState()
                 val route = entry?.destination?.route
-                val showBar = route == "home" || route == "nappes"
+                val showBar = route == "home" || route == "nappes" || route == "pluie"
                 fun goTab(r: String) = nav.navigate(r) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
@@ -76,6 +78,10 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = route == "nappes", onClick = { goTab("nappes") },
                                     icon = { Icon(Icons.Outlined.Layers, null) }, label = { Text("Nappes") },
+                                )
+                                NavigationBarItem(
+                                    selected = route == "pluie", onClick = { goTab("pluie") },
+                                    icon = { Icon(Icons.Outlined.Umbrella, null) }, label = { Text("Pluie") },
                                 )
                             }
                         }
@@ -101,6 +107,12 @@ class MainActivity : ComponentActivity() {
                             NappesScreen(
                                 onOpen = { id -> nav.navigate("piezo/$id") },
                                 onManage = { nav.navigate("piezo_manage") },
+                                onSettings = { nav.navigate("settings") },
+                            )
+                        }
+                        composable("pluie") {
+                            PluieScreen(
+                                onOpenStation = { code -> nav.navigate("station/$code") },
                                 onSettings = { nav.navigate("settings") },
                             )
                         }

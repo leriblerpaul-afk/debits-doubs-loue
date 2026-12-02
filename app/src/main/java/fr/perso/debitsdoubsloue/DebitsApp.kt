@@ -22,6 +22,8 @@ class DebitsApp : Application() {
     val piezoRepository by lazy { PiezoRepository(database.piezoDao(), database.dao()) }
     val prefs by lazy { Prefs(dataStore) }
     val updates by lazy { UpdateChecker(prefs) }
+    val secrets by lazy { fr.perso.debitsdoubsloue.meteo.SecretStore(this) }
+    val meteoFrance by lazy { fr.perso.debitsdoubsloue.meteo.MeteoFranceClient(secrets) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {

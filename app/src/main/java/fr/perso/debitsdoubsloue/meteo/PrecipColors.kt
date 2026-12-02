@@ -27,7 +27,7 @@ object PrecipColors {
         var i = t.size - 1
         while (i > 0 && v < t[i]) i--
         val c = colors(cumul)[i]
-        val a = (alpha.coerceIn(0f, 1f) * 255).toInt()
+        val a = (alpha.coerceIn(0f, 1f) * 255 + 0.5f).toInt()
         return (a shl 24) or (c and 0x00FFFFFF)
     }
 

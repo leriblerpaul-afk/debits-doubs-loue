@@ -23,6 +23,13 @@ data class Settings(
     val wifiOnly: Boolean = true,
     /** Archivage automatique : intervalle en heures, 0 = désactivé. */
     val archiveHours: Int = 1,
+    /** Module Pluie. */
+    val rainOpacity: Float = 0.75f,
+    val rainSource: String = "AUTO",
+    val rainPrefetchWifiOnly: Boolean = true,
+    val rainCacheDays: Int = 3,
+    val baseLayer: String = "GRIS",
+    val layers: Set<String> = setOf("rivers", "basins", "stations", "towns"),
 )
 
 class Prefs(private val store: DataStore<Preferences>) {
@@ -30,6 +37,13 @@ class Prefs(private val store: DataStore<Preferences>) {
     private val themeKey = stringPreferencesKey("theme")
     private val wifiOnlyKey = booleanPreferencesKey("wifi_only")
     private val archiveKey = intPreferencesKey("archive_hours")
+    private val rainOpacityKey = androidx.datastore.preferences.core.floatPreferencesKey("rain_opacity")
+    private val rainSourceKey = stringPreferencesKey("rain_source")
+    private val rainPrefetchKey = booleanPreferencesKey("rain_prefetch_wifi")
+    private val rainCacheKey = intPreferencesKey("rain_cache_days")
+    private val baseLayerKey = stringPreferencesKey("base_layer")
+    private val layersKey = androidx.datastore.preferences.core.stringSetPreferencesKey("map_layers")
+    private val rainOpenedKey = longPreferencesKey("rain_opened")
     private val lastUpdateCheckKey = longPreferencesKey("last_update_check")
     private val updVersionKey = stringPreferencesKey("upd_version")
     private val updApkKey = stringPreferencesKey("upd_apk")
@@ -41,6 +55,12 @@ class Prefs(private val store: DataStore<Preferences>) {
             theme = p[themeKey]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
             wifiOnly = p[wifiOnlyKey] ?: true,
             archiveHours = p[archiveKey] ?: 1,
+            rainOpacity = p[rainOpacityKey] ?: 0.75f,
+            rainSource = p[rainSourceKey] ?: "AUTO",
+            rainPrefetchWifiOnly = p[rainPrefetchKey] ?: true,
+            rainCacheDays = p[rainCacheKey] ?: 3,
+            baseLayer = p[baseLayerKey] ?: "GRIS",
+            layers = p[layersKey] ?: setOf("rivers", "basins", "stations", "towns"),
         )
     }
     val compact: Flow<Boolean> = settings.map { it.compact }
@@ -51,6 +71,15 @@ class Prefs(private val store: DataStore<Preferences>) {
     suspend fun setTheme(value: ThemeMode) { store.edit { it[themeKey] = value.name } }
     suspend fun setWifiOnly(value: Boolean) { store.edit { it[wifiOnlyKey] = value } }
     suspend fun setArchiveHours(value: Int) { store.edit { it[archiveKey] = value } }
+
+    suspend fun setRainOpacity(v: Float) { store.edit { it[rainOpacityKey] = v } }
+    suspend fun setRainSource(v: String) { store.edit { it[rainSourceKey] = v } }
+    suspend fun setRainPrefetchWifiOnly(v: Boolean) { store.edit { it[rainPrefetchKey] = v } }
+    suspend fun setRainCacheDays(v: Int) { store.edit { it[rainCacheKey] = v } }
+    suspend fun setBaseLayer(v: String) { store.edit { it[baseLayerKey] = v } }
+    suspend fun setLayers(v: Set<String>) { store.edit { it[layersKey] = v } }
+    suspend fun markRainOpened() { store.edit { it[rainOpenedKey] = System.currentTimeMillis() } }
+    suspend fun rainOpenedAt(): Long = store.data.first()[rainOpenedKey] ?: 0L
 
     val update: Flow<UpdateInfo?> = store.data.map { p ->
         val v = p[updVersionKey] ?: return@map null

@@ -97,6 +97,30 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dismissMessage() { _message.value = null }
+
+    // ---- Météo-France
+    val hasKey = app.secrets.hasKey
+    private val _tests = MutableStateFlow<List<Pair<String, fr.perso.debitsdoubsloue.meteo.MeteoFranceClient.ApiStatus>>?>(null)
+    val tests: StateFlow<List<Pair<String, fr.perso.debitsdoubsloue.meteo.MeteoFranceClient.ApiStatus>>?> = _tests.asStateFlow()
+    private val _testing = MutableStateFlow(false)
+    val testing: StateFlow<Boolean> = _testing.asStateFlow()
+
+    fun saveKey(k: String) {
+        if (k.isBlank()) return
+        runCatching { app.secrets.save(k) }
+            .onSuccess { _message.value = "Clé enregistrée (chiffrée sur le téléphone)."; testKey() }
+            .onFailure { _message.value = "Impossible d'enregistrer la clé sur cet appareil." }
+    }
+    fun clearKey() { app.secrets.clear(); _tests.value = null; _message.value = "Clé supprimée." }
+    fun testKey() = viewModelScope.launch {
+        _testing.value = true
+        _tests.value = runCatching { app.meteoFrance.testConnection() }.getOrNull()
+        _testing.value = false
+    }
+    fun setOpacity(v: Float) = viewModelScope.launch { app.prefs.setRainOpacity(v) }
+    fun setSource(v: String) = viewModelScope.launch { app.prefs.setRainSource(v) }
+    fun setPrefetchWifi(v: Boolean) = viewModelScope.launch { app.prefs.setRainPrefetchWifiOnly(v) }
+    fun setCacheDays(v: Int) = viewModelScope.launch { app.prefs.setRainCacheDays(v) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,6 +148,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                     TextButton(onClick = vm::dismissMessage, modifier = Modifier.align(Alignment.End)) { Text("OK") }
                 }
             }
+
+            MeteoFranceSection(vm, s)
 
             SectionCard("Apparence") {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -219,6 +245,76 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
             text = { Text("Les chroniques téléchargées et les statistiques calculées seront effacées, puis retéléchargées au besoin.") },
             confirmButton = { TextButton(onClick = { vm.clearCache(); confirmClear = false }) { Text("Vider") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Annuler") } },
+        )
+    }
+}
+
+@Composable
+private fun MeteoFranceSection(vm: SettingsViewModel, s: Settings) {
+    val hasKey by vm.hasKey.collectAsStateWithLifecycle()
+    val tests by vm.tests.collectAsStateWithLifecycle()
+    val testing by vm.testing.collectAsStateWithLifecycle()
+    var key by remember { mutableStateOf("") }
+    var showHelp by remember { mutableStateOf(!hasKey) }
+    val context = LocalContext.current
+    SectionCard("Météo-France (module Pluie)") {
+        Text(
+            if (hasKey) "✓ Clé enregistrée, chiffrée sur ce téléphone." else "Aucune clé : le module Pluie reste inactif.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (hasKey) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = key, onValueChange = { key = it.trim() }, singleLine = true,
+            label = { Text(if (hasKey) "Remplacer la clé (API Key ou Application ID)" else "Coller la clé (API Key ou Application ID)") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Button(onClick = { vm.saveKey(key); key = "" }, enabled = key.length > 10) { Text("Enregistrer") }
+            OutlinedButton(onClick = { vm.testKey() }, enabled = hasKey && !testing) { Text(if (testing) "Test…" else "Tester la connexion") }
+        }
+        tests?.let { list ->
+            list.forEach { (api, st) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(api, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        (if (st == fr.perso.debitsdoubsloue.meteo.MeteoFranceClient.ApiStatus.OK) "✓ " else "✗ ") + st.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (st == fr.perso.debitsdoubsloue.meteo.MeteoFranceClient.ApiStatus.OK) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        if (hasKey) TextButton(onClick = vm::clearKey) { Text("Supprimer la clé") }
+        TextButton(onClick = { showHelp = !showHelp }) { Text(if (showHelp) "Masquer l'aide" else "Comment obtenir ma clé ?") }
+        if (showHelp) {
+            fr.perso.debitsdoubsloue.ui.pluie.HelpSteps()
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://portail-api.meteofrance.fr/"))) }
+            }) { Text("Ouvrir le portail Météo-France") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Transparence de la pluie : ${(s.rainOpacity * 100).toInt()} %", style = MaterialTheme.typography.titleSmall)
+        androidx.compose.material3.Slider(value = s.rainOpacity, onValueChange = vm::setOpacity, valueRange = 0.3f..1f)
+        Text("Source par défaut pour le futur", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("AUTO" to "Auto", "AROME" to "AROME", "ARPEGE" to "ARPEGE").forEach { (k, l) ->
+                FilterChip(selected = s.rainSource == k, onClick = { vm.setSource(k) }, label = { Text(l) })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Text("Préchargement des prévisions en Wi-Fi uniquement", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(checked = s.rainPrefetchWifiOnly, onCheckedChange = vm::setPrefetchWifi)
+        }
+        Text("Durée du cache des cartes", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1, 3, 7).forEach { d -> FilterChip(selected = s.rainCacheDays == d, onClick = { vm.setCacheDays(d) }, label = { Text("$d j") }) }
+        }
+        Text(
+            "La clé n'est jamais envoyée ailleurs qu'à Météo-France, ni écrite dans le code ou les journaux.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
