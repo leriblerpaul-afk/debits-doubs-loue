@@ -132,9 +132,13 @@ object IgnTiles {
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
+    @Volatile var requested = 0; private set
+    fun debugState() = "demandées=$requested en cours=${pending.size} chargées=$loaded échecs=$failed erreur=$lastError"
+
     fun request(scope: CoroutineScope, layer: BaseLayer, z: Int, x: Int, y: Int, onLoaded: () -> Unit) {
         val key = "${layer.layer}/$z/$x/$y"
         if (cache.get(key) != null || !pending.add(key)) return
+        requested++
         scope.launch {
             try {
                 sem.withPermit {

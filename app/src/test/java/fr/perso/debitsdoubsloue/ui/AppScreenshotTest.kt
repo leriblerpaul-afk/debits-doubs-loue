@@ -173,6 +173,14 @@ class AppScreenshotTest {
         }
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("tuiles affichées", substring = true)).fetchSemanticsNodes()
             .forEach { println("ETAT CARTE : " + it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)) }
+        println("ETAT TUILES : " + fr.perso.debitsdoubsloue.ui.map.IgnTiles.debugState())
+        runCatching {
+            val u = fr.perso.debitsdoubsloue.ui.map.IgnTiles.url(fr.perso.debitsdoubsloue.ui.map.BaseLayer.PLAN, 9, 265, 180)
+            fr.perso.debitsdoubsloue.data.remote.Network.client.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { r ->
+                val b = r.body?.bytes()
+                println("TUILE DIRECTE : HTTP ${r.code} ${b?.size} octets, bitmap=" + b?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.width })
+            }
+        }.onFailure { println("TUILE DIRECTE : échec $it") }
         shot("30_pluie")
         rule.onAllNodesWithText("Saisir ma clé", substring = true, useUnmergedTree = true).onFirst().performClick()
         waitText("Météo-France (module Pluie)")
