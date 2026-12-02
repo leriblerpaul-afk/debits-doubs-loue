@@ -118,7 +118,9 @@ def main():
                                          (a["endtime"].decode() if isinstance(a["endtime"], bytes) else a["endtime"]), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).isoformat()
     else:
         key = os.environ.get("MF_API_KEY", "").strip()
-        if not key: sys.exit("Secret MF_API_KEY absent : ajoutez-le dans Settings > Secrets and variables > Actions.")
+        if not key:
+            print("::warning::Secret MF_API_KEY absent : ajoutez-le dans Settings > Secrets and variables > Actions. Relais en attente.")
+            return
         validity, h5 = fetch_latest(key)
     t = int(datetime.fromisoformat(validity.replace("Z", "+00:00")).timestamp())
     if t not in frames:

@@ -47,6 +47,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [ -z "$(ls -A out)" ]; then echo "Rien à publier"; exit 0; fi
           if ! gh release view radar-data >/dev/null 2>&1; then
             gh release create radar-data --title "Données radar (automatique)" \
               --notes "Fichiers mis à jour automatiquement toutes les 5 minutes pour le module Pluie de l'appli. Ne pas supprimer." \
