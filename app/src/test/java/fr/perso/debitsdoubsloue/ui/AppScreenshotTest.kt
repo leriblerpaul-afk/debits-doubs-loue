@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
@@ -211,8 +212,8 @@ class AppScreenshotTest {
 
     /** Défile jusqu'au texte dans le conteneur vertical qui le contient (il peut y avoir des rangées horizontales). */
     private fun scrollTo(text: String) {
-        val inside = rule.onAllNodes(hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(hasText(text, substring = true)))
-        if (inside.fetchSemanticsNodes().isNotEmpty()) inside.onFirst().performScrollToNode(hasText(text, substring = true))
+        val nodes = rule.onAllNodesWithText(text, substring = true)
+        if (nodes.fetchSemanticsNodes().isNotEmpty()) nodes.onFirst().performScrollTo()
         else rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true)) // liste paresseuse
     }
 
