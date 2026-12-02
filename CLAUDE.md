@@ -44,6 +44,13 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   AROME/AROME-PI/ARPEGE = WCS 2.0.1 (GetCapabilities, DescribeCoverage, GetCoverage format image/tiff, subsets
   répétés), 50 req/min. Radar DPRadar : dernière image seulement, HDF5 (500 m) ou BUFR (1 km), pas d'historique.
   Vigilance : `/public/DPVigilance/v1/cartevigilance/encours` (JSON).
+- v0.8 : Pluie complet. Coverages `TOTAL_PRECIPITATION__GROUND_OR_WATER_SURFACE___<run yyyy-MM-ddTHH.mm.ssZ>_<fenêtre>`
+  (fenêtres glissantes PT15M (PI), PT1H…PT42H, P1D, P2D, P3D/P4D (ARPEGE)), valeurs en mm (kg/m²) malgré les
+  métadonnées GRIB « rate ». GRIB2 simple packing (`meteo/Grib2.kt`) 4× plus léger que le GeoTIFF float64.
+  Runs publiés progressivement → `latestRun` choisit le run le plus récent ayant assez d'échéances (DescribeCoverage).
+  Radar : relais `.github/workflows/radar.yml` + `tools/radar_relay.py` (secret MF_API_KEY), release `radar-data`
+  (prerelease), format binaire « RDR1 » gzip (uint16 1/100 mm), cumuls 15 min (6 h) et horaires (72 h).
+  Captures : le job lit MF_API_KEY et l'injecte via `SecretStore.testOverride`.
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 
