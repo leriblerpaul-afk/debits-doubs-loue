@@ -156,9 +156,10 @@ class AppScreenshotTest {
         waitText("dans le département", 60_000)
         shot("25_piezo_ajout")
 
-        // ---- Pluie
-        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
-        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+
+    }
+
+    @Test fun carte() {
         waitText("Pluie")
         rule.onAllNodesWithText("Pluie", useUnmergedTree = true).onLast().performClick()
         waitText("Cours d'eau")
