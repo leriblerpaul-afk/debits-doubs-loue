@@ -3,8 +3,12 @@ package fr.perso.debitsdoubsloue.ui
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -51,6 +55,7 @@ class AppScreenshotTest {
         waitText("Mesure ")
         Thread.sleep(3000)
         shot("01_accueil")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Champagne-sur-Loue"))
         rule.onAllNodesWithText("Champagne-sur-Loue").onFirst().performClick()
         waitText("Sur la période")
         shot("02_direct")
@@ -58,11 +63,19 @@ class AppScreenshotTest {
         waitText("Valeurs caractéristiques", 300_000)
         waitText("Ce débit est dépassé", 60_000)
         shot("03_stats")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Débits classés"))
+        shot("03b_stats_suite")
         rule.onAllNodesWithText("Historique").onFirst().performClick()
         waitText("Synthèse", 300_000)
         shot("04_historique")
         rule.onAllNodesWithText("Infos").onFirst().performClick()
         waitText("Localisation")
         shot("05_infos")
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitText("Mes stations")
+        rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        rule.onAllNodesWithContentDescription("Liste compacte").onFirst().performClick()
+        Thread.sleep(1000)
+        shot("06_compact")
     }
 }
