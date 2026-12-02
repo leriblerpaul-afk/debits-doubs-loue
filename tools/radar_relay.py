@@ -106,9 +106,34 @@ def pack(frames):
     return gzip.compress(bio.getvalue(), 9)
 
 
+VIGICRUES = "https://www.vigicrues.gouv.fr/services/InfoVigiCru.geojson"
+
+
+def vigicrues(out):
+    """Niveaux de vigilance crues de tous les tronçons (1 vert, 2 jaune, 3 orange, 4 rouge) dans un petit JSON."""
+    try:
+        req = urllib.request.Request(VIGICRUES, headers={"User-Agent": "DebitsDoubsLoue-relay"})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            d = json.loads(r.read())
+        t = {}
+        for f in d.get("features", []):
+            p = f.get("properties", {})
+            code = p.get("CdEntCru")
+            if code and str(p.get("typentcru")) == "8":
+                t[code] = [p.get("lbentcru", ""), int(p.get("NivInfViCr") or 1)]
+        json.dump({"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "t": t},
+                  open(os.path.join(out, "vigicrues.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+        jaunes = sum(1 for v in t.values() if v[1] >= 2)
+        print(f"Vigicrues : {len(t)} tronçons, {jaunes} en vigilance jaune ou plus")
+    except Exception as e:  # le radar ne doit jamais échouer à cause de Vigicrues
+        print(f"::warning::Vigicrues indisponible : {e}")
+
+
 def main():
     state_in, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
+    if os.environ.get("SKIP_VIGICRUES") != "1":
+        vigicrues(out)
     frames, hourly = load_state(state_in)
     if len(sys.argv) > 3:
         h5 = open(sys.argv[3], "rb").read()
