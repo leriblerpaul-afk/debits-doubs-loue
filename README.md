@@ -22,12 +22,18 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   - *Statistiques* : calculées dans l'appli (module, QMNA2/5, VCN3/10, crues de Gumbel 2 à 50 ans avec
     intervalle de confiance, débits classés, débits mensuels, situation actuelle) ; saisie des valeurs officielles ;
   - *Infos* : codes, coordonnées (ouvrir dans Maps), dates.
-- **En arrière-plan** : archivage horaire des mesures (au-delà des 30 jours de Hub'Eau) et recalcul mensuel
+- **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
+  ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
+  renommage, choix du groupe, glisser-déposer, suppression.
+- **Réglages** (icône ⚙) : thème, gros téléchargements en Wi-Fi uniquement, fréquence d'archivage,
+  recalcul des statistiques, vidage du cache, recherche de mise à jour.
+- **Mise à jour** : bannière « Nouvelle version disponible » sur l'accueil (vérification une fois par jour).
+- **En arrière-plan** : archivage des mesures (au-delà des 30 jours de Hub'Eau) et recalcul mensuel
   des statistiques.
 
 ## 1. Installer l'appli sur le téléphone
 
-1. Sur le téléphone, ouvrez la page **Releases** du dépôt :
+1. Sur le téléphone, ouvrez la page **Releases** du dépôt (public, aucune connexion nécessaire) :
    `https://github.com/leriblerpaul-afk/debits-doubs-loue/releases/latest`
 2. Dans *Assets*, touchez le fichier **`Debits-Doubs-Loue-vX.Y.Z.apk`** pour le télécharger.
 3. Ouvrez le fichier téléchargé. La première fois, Android affiche

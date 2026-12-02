@@ -26,8 +26,11 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
 ## Plan / état
 - v0.1 squelette/thème/CI. v0.4 (étapes 2-4 regroupées) : accueil direct, fiche station Direct/Historique/
   Statistiques/Infos, stats (`stats/`, Kotlin pur testé), archive horaire (ArchiveWorker), recalcul mensuel.
-- Reste pour v1.0 : gestion des stations (recherche référentiel, ajout, glisser-déposer), réglages
-  (thème, fréquence, cache), mise à jour dans l'appli (nécessite un dépôt public ou un jeton), export CSV complet de l'archive.
+- v0.5 : stations en base Room (table `stations`, v2, seed unique des 10 par défaut), recherche référentiel,
+  ajout/suppression/glisser-déposer ; réglages (thème, Wi-Fi only pour chroniques, archivage) ; mise à jour
+  in-app via GitHub releases/latest (dépôt public). Réponses Hub'Eau gzip (~15× plus petites, géré par OkHttp).
+- Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
+- Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 
 ## Vérifier l'interface sans téléphone
 Mettre `[captures]` dans le message de commit : le job CI `captures` lance `AppScreenshotTest`
