@@ -33,6 +33,17 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   clé `bss_id` (le code BSS contient « / »). Room v3 (piezos, piezo_day, piezo_tr, piezo_seuils). Stats pures dans
   `stats/PiezoStats.kt` : enveloppe par jour (clé 1–366, fenêtre ±7 j, lissage ±5 j, quantiles 0/10/20/40/60/80/90/100),
   classes BRGM, IPS mensuel (z-score), minima annuels. Seuils sécheresse : saisie manuelle (pas d'API).
+- v0.7 : module Pluie, étape 1. Carte maison (pas MapLibre : APK +15–20 Mo et rendu GPU invérifiable ici) :
+  tuiles IGN WMTS `data.geopf.fr` (PLANIGNV2 PM, gris = désaturé, ORTHOPHOTOS), tuiles demandées hors dessin
+  (Robolectric ne dessine qu'à la capture). Couches embarquées `assets/hydro_layers.json` (Sandre zonage :
+  sous-secteurs U20–U27 = bassin du Doubs complet, partie suisse incluse ; U26 Loue ; zone U256 Clauge ;
+  cours d'eau classes 1–4). Emprise de travail 4,85–7,45 E / 46,50–47,95 N.
+  Clé Météo-France chiffrée (Android Keystore) ; en-tête `apikey`, ou Application ID → OAuth2
+  `portail-api.meteofrance.fr/token`. Limiteur 40/min, 250 ms, pause 429/5xx. GeoTIFF : `meteo/GeoTiff.kt` (testé).
+- Météo-France (specs publiques : `portail-api.meteofrance.fr/api/am/devportal/v3/apis/{id}/swagger`) :
+  AROME/AROME-PI/ARPEGE = WCS 2.0.1 (GetCapabilities, DescribeCoverage, GetCoverage format image/tiff, subsets
+  répétés), 50 req/min. Radar DPRadar : dernière image seulement, HDF5 (500 m) ou BUFR (1 km), pas d'historique.
+  Vigilance : `/public/DPVigilance/v1/cartevigilance/encours` (JSON).
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 
