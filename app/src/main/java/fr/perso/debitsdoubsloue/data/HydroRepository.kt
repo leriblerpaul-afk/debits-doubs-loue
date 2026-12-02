@@ -4,8 +4,10 @@ import fr.perso.debitsdoubsloue.data.local.ElabEntity
 import fr.perso.debitsdoubsloue.data.local.HydroDao
 import fr.perso.debitsdoubsloue.data.local.ObsEntity
 import fr.perso.debitsdoubsloue.data.local.OfficialEntity
+import fr.perso.debitsdoubsloue.data.local.StationEntity
 import fr.perso.debitsdoubsloue.data.local.StatsEntity
 import fr.perso.debitsdoubsloue.data.local.SyncEntity
+import fr.perso.debitsdoubsloue.data.model.DefaultStations
 import fr.perso.debitsdoubsloue.data.model.StationDef
 import fr.perso.debitsdoubsloue.data.remote.ElabDto
 import fr.perso.debitsdoubsloue.data.remote.HubEauApi
@@ -18,6 +20,9 @@ import fr.perso.debitsdoubsloue.stats.HeightStats
 import fr.perso.debitsdoubsloue.stats.HydroStats
 import fr.perso.debitsdoubsloue.stats.RefValues
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -214,11 +219,97 @@ class HydroRepository(
     fun observeOfficial(code: String) = dao.observeOfficial(code)
     suspend fun saveOfficial(o: OfficialEntity) = withContext(Dispatchers.IO) { dao.putOfficial(o) }
 
+    // ------------------------------------------------------------------ stations suivies
+
+    private val seedLock = Mutex()
+
+    /** Au premier lancement, enregistre les 10 stations par défaut (une seule fois, même si on les supprime ensuite). */
+    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
+        seedLock.withLock {
+            if (dao.sync("seeded") != null) return@withLock
+            if (dao.stationCount() == 0) {
+                dao.putStations(DefaultStations.stations.mapIndexed { i, s -> s.toEntity(i) })
+            }
+            dao.putSync(SyncEntity("seeded", System.currentTimeMillis(), null))
+        }
+    }
+
+    fun observeStations(): Flow<List<StationDef>> =
+        dao.observeStations().onStart { ensureSeeded() }.map { l -> l.map { it.toDef() } }
+
+    suspend fun stations(): List<StationDef> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) { dao.stations().map { it.toDef() } }
+    }
+
+    suspend fun station(code: String): StationDef? {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) { dao.station(code)?.toDef() }
+            ?: DefaultStations.stations.firstOrNull { it.codeStation == code }
+    }
+
+    /** Ajoute la station à la fin de son groupe (ou à la fin de la liste). */
+    suspend fun addStation(def: StationDef) = withContext(Dispatchers.IO) {
+        ensureSeeded()
+        val list = dao.stations().map { it.toDef() }.filter { it.codeStation != def.codeStation }.toMutableList()
+        val lastOfGroup = list.indexOfLast { it.group.equals(def.group, ignoreCase = true) }
+        list.add(if (lastOfGroup >= 0) lastOfGroup + 1 else list.size, def)
+        dao.putStations(list.mapIndexed { i, s -> s.toEntity(i) })
+    }
+
+    suspend fun updateStation(def: StationDef) = withContext(Dispatchers.IO) {
+        val e = dao.station(def.codeStation) ?: return@withContext
+        dao.putStations(listOf(def.toEntity(e.position)))
+    }
+
+    /** Enregistre un nouvel ordre (liste complète). */
+    suspend fun reorder(ordered: List<StationDef>) = withContext(Dispatchers.IO) {
+        dao.putStations(ordered.mapIndexed { i, s -> s.toEntity(i) })
+    }
+
+    /** Retire la station et libère toutes ses données locales (archive, chroniques, statistiques). */
+    suspend fun removeStation(code: String) = withContext(Dispatchers.IO) {
+        dao.deleteStation(code)
+        dao.deleteObs(code)
+        dao.deleteElab(code)
+        dao.deleteStats(code)
+        dao.deleteOfficial(code)
+        dao.deleteSync("%:$code:%")
+    }
+
+    /** Vide les chroniques élaborées et statistiques en cache (l'archive temps réel est conservée). */
+    suspend fun clearElabCache() = withContext(Dispatchers.IO) {
+        dao.deleteAllElab()
+        dao.deleteAllStats()
+        dao.deleteSync("elab:%")
+    }
+
+    /** Recherche dans le référentiel Hub'Eau : par numéro de département (ex. 25) ou par nom/commune. */
+    suspend fun searchStations(query: String): List<StationDto> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext emptyList()
+        val page = if (q.matches(Regex("\\d{2,3}|2[AB]", RegexOption.IGNORE_CASE))) {
+            api.stations(departement = q.uppercase(), size = 300)
+        } else {
+            api.stations(libelle = q, size = 100)
+        }
+        page.data.sortedWith(compareByDescending<StationDto> { it.enService == true }.thenBy { it.libelle ?: "" })
+    }
+
+    /** Débit mesuré ? (temps réel Q ou débits journaliers historiques). */
+    suspend fun probeDischarge(code: String): Boolean = withContext(Dispatchers.IO) {
+        val tr = runCatching { (api.probeTr(code, "Q").count ?: 0) > 0 }.getOrDefault(false)
+        tr || runCatching { (api.probeElab(code, "QmnJ").count ?: 0) > 0 }.getOrDefault(false)
+    }
+
     // ------------------------------------------------------------------ référentiel
 
     suspend fun stationInfo(code: String): StationDto? = withContext(Dispatchers.IO) {
         stationInfoCache[code] ?: api.stations(code).data.firstOrNull()?.also { stationInfoCache[code] = it }
     }
+
+    private fun StationEntity.toDef() = StationDef(codeStation, codeSite, label, shortName, riverGroup, hasDischarge)
+    private fun StationDef.toEntity(pos: Int) = StationEntity(codeStation, codeSite, label, shortName, group, hasDischarge, pos)
 
     companion object {
         const val STATS_MAX_AGE = 30L * 24 * 3600_000L

@@ -78,5 +78,24 @@ interface HubEauApi {
         @Query("code_station") code: String? = null,
         @Query("size") size: Int = 50,
         @Query("format") format: String = "json",
+        @Query("libelle_station") libelle: String? = null,
+        @Query("code_departement") departement: String? = null,
     ): Page<StationDto>
+
+    /** Sonde légère : existe-t-il des mesures pour cette grandeur ? (count) */
+    @GET("observations_tr")
+    suspend fun probeTr(
+        @Query("code_entite") code: String,
+        @Query("grandeur_hydro") grandeur: String,
+        @Query("size") size: Int = 1,
+        @Query("fields") fields: String = "date_obs",
+    ): Page<TrDto>
+
+    @GET("obs_elab")
+    suspend fun probeElab(
+        @Query("code_entite") code: String,
+        @Query("grandeur_hydro_elab") grandeur: String,
+        @Query("size") size: Int = 1,
+        @Query("fields") fields: String = "date_obs_elab",
+    ): Page<ElabDto>
 }

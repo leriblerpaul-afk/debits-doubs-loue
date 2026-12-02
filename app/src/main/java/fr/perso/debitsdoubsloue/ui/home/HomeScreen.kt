@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,7 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.EditLocationAlt
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +54,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.perso.debitsdoubsloue.data.Snapshot
-import fr.perso.debitsdoubsloue.data.model.DefaultStations
 import fr.perso.debitsdoubsloue.data.model.RiverGroup
 import fr.perso.debitsdoubsloue.ui.charts.Sparkline
 import fr.perso.debitsdoubsloue.ui.charts.XY
@@ -68,7 +72,12 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpenStation: (String) -> Unit, vm: HomeViewModel = viewModel()) {
+fun HomeScreen(
+    onOpenStation: (String) -> Unit,
+    onManage: () -> Unit,
+    onSettings: () -> Unit,
+    vm: HomeViewModel = viewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     // Rafraîchissement automatique au retour dans l'appli (au plus toutes les 2 minutes).
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh(minIntervalMs = 120_000) }
@@ -86,9 +95,15 @@ fun HomeScreen(onOpenStation: (String) -> Unit, vm: HomeViewModel = viewModel())
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "header") {
-                HomeHeader(bg, state, now, onToggleCompact = { vm.setCompact(!state.compact) })
+                HomeHeader(bg, state, now, onToggleCompact = { vm.setCompact(!state.compact) }, onManage, onSettings)
             }
-            DefaultStations.groups.forEach { group ->
+            state.update?.let { u ->
+                item(key = "update") { UpdateBanner(u) }
+            }
+            if (state.stations?.isEmpty() == true) {
+                item(key = "empty") { EmptyState(onManage) }
+            }
+            state.groups.forEach { group ->
                 val items = byGroup[group.name].orEmpty()
                 if (items.isNotEmpty()) {
                     item(key = "h-${group.name}") { RiverHeader(group, compact = state.compact) }
@@ -112,24 +127,35 @@ fun HomeScreen(onOpenStation: (String) -> Unit, vm: HomeViewModel = viewModel())
 }
 
 @Composable
-private fun HomeHeader(bg: Color, state: HomeState, now: Long, onToggleCompact: () -> Unit) {
+private fun HomeHeader(
+    bg: Color,
+    state: HomeState,
+    now: Long,
+    onToggleCompact: () -> Unit,
+    onManage: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val today = LocalDate.now(Time.PARIS).format(Time.longDayFmt).replaceFirstChar { it.uppercase() }
     WaveHeader(background = bg, colors = listOf(HeaderColors.Start, HeaderColors.End)) {
-        Column(Modifier.statusBarsPadding().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 48.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Mes stations", style = MaterialTheme.typography.headlineLarge, color = Color.White)
-                    val sub = state.lastRefresh?.let { "$today · à jour ${Time.relative(it / 1000, now)}" } ?: today
-                    Text(sub, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                }
+        Column(Modifier.statusBarsPadding().padding(start = 24.dp, end = 4.dp, top = 4.dp, bottom = 48.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 IconButton(onClick = onToggleCompact) {
                     Icon(
-                        if (state.compact) Icons.Outlined.ViewAgenda else Icons.Outlined.ViewList,
+                        if (state.compact) Icons.Outlined.ViewAgenda else Icons.AutoMirrored.Outlined.ViewList,
                         contentDescription = if (state.compact) "Affichage en cartes" else "Liste compacte",
                         tint = Color.White,
                     )
                 }
+                IconButton(onClick = onManage) {
+                    Icon(Icons.Outlined.EditLocationAlt, contentDescription = "Gérer les stations", tint = Color.White)
+                }
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Réglages", tint = Color.White)
+                }
             }
+            Text("Mes stations", style = MaterialTheme.typography.headlineLarge, color = Color.White)
+            val sub = state.lastRefresh?.let { "$today · à jour ${Time.relative(it / 1000, now)}" } ?: today
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
             AnimatedVisibility(state.error != null) {
                 Row(
                     Modifier.padding(top = 10.dp, end = 16.dp)
@@ -143,6 +169,47 @@ private fun HomeHeader(bg: Color, state: HomeState, now: Long, onToggleCompact: 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UpdateBanner(u: fr.perso.debitsdoubsloue.data.UpdateInfo) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Card(
+        onClick = {
+            runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.apkUrl)))
+            }
+        },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.SystemUpdate, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Nouvelle version disponible : ${u.version}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text("Toucher pour télécharger l'APK, puis l'installer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(onManage: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Outlined.WaterDrop, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(56.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("Aucune station suivie", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "Ajoutez des stations depuis le référentiel Hub'Eau (par nom, commune ou département).",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.Button(onClick = onManage) { Text("Ajouter une station") }
     }
 }
 
@@ -173,7 +240,9 @@ private fun isStale(s: Snapshot, now: Long): Boolean {
 @Composable
 private fun StationCard(s: Snapshot, now: Long, onOpen: (String) -> Unit) {
     val st = s.station
-    val main = if (st.hasDischarge) s.q else s.h
+    // Débit si disponible, sinon hauteur (station de hauteur, ou débit temporairement absent).
+    val showQ = st.hasDischarge && s.q != null
+    val main = if (showQ) s.q else s.h
     val lastT = (s.q ?: s.h)?.t
     Card(
         modifier = Modifier
@@ -211,17 +280,17 @@ private fun StationCard(s: Snapshot, now: Long, onOpen: (String) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TrendIcon(s.trend, Modifier.padding(end = 6.dp))
                         Text(
-                            main?.let { if (st.hasDischarge) Format.discharge(it.v) else Format.height(it.v) } ?: "—",
+                            main?.let { if (showQ) Format.discharge(it.v) else Format.height(it.v) } ?: "—",
                             style = BigNumberStyle,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     Text(
-                        if (st.hasDischarge) "m³/s" else "m",
+                        if (showQ || (st.hasDischarge && main == null)) "m³/s" else "m",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (st.hasDischarge && s.h != null) {
+                    if (showQ && s.h != null) {
                         Text(
                             "H ${Format.heightWithUnit(s.h.v)}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),

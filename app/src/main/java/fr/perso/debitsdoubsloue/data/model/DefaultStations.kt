@@ -18,7 +18,29 @@ data class StationDef(
 
 data class RiverGroup(val name: String, val subtitle: String?)
 
+/** Suggestions de nom court et de groupe pour une station du référentiel. */
+object StationNaming {
+    /** « La Loue [rivière] à Parcey » → « Parcey ». */
+    fun shortName(label: String): String {
+        val noBrackets = label.replace(Regex("\\s*\\[[^\\]]*\\]"), "").trim()
+        val i = noBrackets.lastIndexOf(" à ")
+        return (if (i >= 0) noBrackets.substring(i + 3) else noBrackets).trim().ifEmpty { label }
+    }
+
+    /** « La Loue » → « Loue », « L'Arne » → « Arne ». */
+    fun group(coursEau: String?, label: String): String {
+        val base = coursEau?.takeIf { it.isNotBlank() }
+            ?: label.substringBefore(" à ").replace(Regex("\\s*\\[[^\\]]*\\]"), "")
+        return base.trim()
+            .replace(Regex("^(La |Le |Les |L')", RegexOption.IGNORE_CASE), "")
+            .replaceFirstChar { it.uppercase() }
+            .ifEmpty { "Autres" }
+    }
+}
+
 object DefaultStations {
+    fun subtitleOf(group: String): String? = groups.firstOrNull { it.name == group }?.subtitle
+
     val groups = listOf(
         RiverGroup("Doubs", null),
         RiverGroup("Arne", "affluent du Doubs"),

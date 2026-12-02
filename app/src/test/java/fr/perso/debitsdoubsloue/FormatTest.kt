@@ -36,3 +36,26 @@ class AxisLabelTest {
         assertEquals("5", fr.perso.debitsdoubsloue.ui.charts.axisLabel(5.0, 5.0))
     }
 }
+
+class StationNamingTest {
+    @Test fun suggestions() {
+        val n = fr.perso.debitsdoubsloue.data.model.StationNaming
+        assertEquals("Parcey", n.shortName("La Loue [rivière] à Parcey"))
+        assertEquals("Montbarrey", n.shortName("La Loue à Montbarrey [Les trois Ours]"))
+        assertEquals("Myon - RD", n.shortName("Le Lison à Myon - RD"))
+        assertEquals("Loue", n.group("La Loue", "x"))
+        assertEquals("Arne", n.group("L'Arne", "x"))
+        assertEquals("Lison", n.group(null, "Le Lison [source] à Nans"))
+    }
+}
+
+class UpdateVersionTest {
+    @Test fun compareVersions() {
+        val u = fr.perso.debitsdoubsloue.data.UpdateChecker
+        org.junit.Assert.assertTrue(u.isNewer("0.5.0", "0.4.0"))
+        org.junit.Assert.assertTrue(u.isNewer("1.0.0", "0.10.3"))
+        org.junit.Assert.assertTrue(u.isNewer("0.4.1", "0.4.0-debug"))
+        org.junit.Assert.assertFalse(u.isNewer("0.4.0", "0.4.0"))
+        org.junit.Assert.assertFalse(u.isNewer("0.3.9", "0.4.0"))
+    }
+}

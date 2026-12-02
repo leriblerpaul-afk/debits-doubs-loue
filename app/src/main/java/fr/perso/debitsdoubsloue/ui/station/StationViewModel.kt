@@ -11,7 +11,7 @@ import fr.perso.debitsdoubsloue.data.Point
 import fr.perso.debitsdoubsloue.data.Snapshot
 import fr.perso.debitsdoubsloue.data.StationStats
 import fr.perso.debitsdoubsloue.data.local.OfficialEntity
-import fr.perso.debitsdoubsloue.data.model.DefaultStations
+import fr.perso.debitsdoubsloue.data.model.StationDef
 import fr.perso.debitsdoubsloue.data.remote.StationDto
 import fr.perso.debitsdoubsloue.data.snapshot
 import fr.perso.debitsdoubsloue.stats.HydroStats
@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -71,7 +72,11 @@ data class StatsState(
 
 class StationViewModel(application: Application, handle: SavedStateHandle) : AndroidViewModel(application) {
     private val repo = application.app.repository
-    val station = DefaultStations.stations.first { it.codeStation == handle.get<String>("code") }
+    private val code: String = handle.get<String>("code").orEmpty()
+
+    /** Lecture locale très courte (base de données) : la station est nécessaire dès la construction. */
+    val station = runBlocking { repo.station(code) }
+        ?: StationDef(code, code, code, code, "—", hasDischarge = true)
 
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     val snapshot: StateFlow<Snapshot?> = _snapshot.asStateFlow()
@@ -87,6 +92,7 @@ class StationViewModel(application: Application, handle: SavedStateHandle) : And
     val elabKinds: List<ElabKind> = ElabKind.entries.filter { station.hasDischarge || !it.isDischarge }
 
     private var directJob: Job? = null
+    private var autoSwitchedToH = false
     private var historyJob: Job? = null
 
     init {
@@ -137,6 +143,11 @@ class StationViewModel(application: Application, handle: SavedStateHandle) : And
                     archiveSince = repo.oldestArchived(station.codeStation, s.grandeur),
                     error = err?.let { "Hors connexion : données en mémoire uniquement." },
                 )
+            }
+            // Pas de débit temps réel publié en ce moment : on bascule une fois sur la hauteur.
+            if (err == null && s.grandeur == "Q" && _direct.value.points.isEmpty() && !autoSwitchedToH) {
+                autoSwitchedToH = true
+                setDirectGrandeur("H")
             }
         }
     }

@@ -1,6 +1,7 @@
 package fr.perso.debitsdoubsloue.data.local
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -46,6 +47,18 @@ data class OfficialEntity(
 )
 
 data class StatStamp(val station: String, val computedAt: Long)
+
+/** Station suivie par l'utilisateur, dans l'ordre d'affichage [position]. */
+@Entity(tableName = "stations")
+data class StationEntity(
+    @PrimaryKey val codeStation: String,
+    val codeSite: String,
+    val label: String,
+    val shortName: String,
+    val riverGroup: String,
+    val hasDischarge: Boolean,
+    val position: Int,
+)
 
 @Dao
 interface HydroDao {
@@ -99,12 +112,56 @@ interface HydroDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putOfficial(o: OfficialEntity)
+
+    // ---- stations suivies
+    @Query("SELECT * FROM stations ORDER BY position")
+    fun observeStations(): Flow<List<StationEntity>>
+
+    @Query("SELECT * FROM stations ORDER BY position")
+    suspend fun stations(): List<StationEntity>
+
+    @Query("SELECT * FROM stations WHERE codeStation = :code")
+    suspend fun station(code: String): StationEntity?
+
+    @Query("SELECT COUNT(*) FROM stations")
+    suspend fun stationCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putStations(list: List<StationEntity>)
+
+    @Query("DELETE FROM stations WHERE codeStation = :code")
+    suspend fun deleteStation(code: String)
+
+    @Query("DELETE FROM obs WHERE station = :code")
+    suspend fun deleteObs(code: String)
+
+    @Query("DELETE FROM elab WHERE station = :code")
+    suspend fun deleteElab(code: String)
+
+    @Query("DELETE FROM elab")
+    suspend fun deleteAllElab()
+
+    @Query("DELETE FROM stats WHERE station = :code")
+    suspend fun deleteStats(code: String)
+
+    @Query("DELETE FROM stats")
+    suspend fun deleteAllStats()
+
+    @Query("DELETE FROM sync WHERE `key` LIKE :pattern")
+    suspend fun deleteSync(pattern: String)
+
+    @Query("DELETE FROM official WHERE station = :code")
+    suspend fun deleteOfficial(code: String)
 }
 
 @Database(
-    entities = [ObsEntity::class, ElabEntity::class, SyncEntity::class, StatsEntity::class, OfficialEntity::class],
-    version = 1,
+    entities = [
+        ObsEntity::class, ElabEntity::class, SyncEntity::class, StatsEntity::class, OfficialEntity::class,
+        StationEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HydroDao

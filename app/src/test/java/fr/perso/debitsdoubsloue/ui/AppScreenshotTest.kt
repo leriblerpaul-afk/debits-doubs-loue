@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onFirst
@@ -78,8 +79,29 @@ class AppScreenshotTest {
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Champagne-sur-Loue")
         rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
-        rule.onAllNodesWithContentDescription("Liste compacte").onFirst().performClick()
-        Thread.sleep(1000)
-        shot("06_compact")
+        rule.onAllNodesWithContentDescription("Gérer les stations").onFirst().performClick()
+        waitText("Ajouter une station")
+        shot("06_gerer")
+        rule.onAllNodesWithText("Ajouter une station").onFirst().performClick()
+        waitText("Nom, commune")
+        rule.onAllNodesWithText("Nom, commune", substring = true).onFirst().performTextInput("Ornans")
+        waitText("La Loue à Ornans", 60_000)
+        shot("07_recherche")
+        rule.onAllNodesWithText("La Loue à Ornans").onFirst().performClick()
+        waitText("Vérification", 10_000)
+        rule.waitUntil(60_000) { rule.onAllNodesWithText("Vérification", substring = true).fetchSemanticsNodes().isEmpty() }
+        shot("08_ajout")
+        rule.onAllNodesWithText("Ajouter").onFirst().performClick()
+        waitText("Gérer les stations")
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        waitText("Mes stations", 30_000)
+        rule.onAllNodesWithContentDescription("Réglages").onFirst().performClick()
+        waitText("Consommation de données")
+        shot("09_reglages")
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ornans"))
+        rule.onAllNodesWithText("Ornans").onFirst().performClick()
+        waitText("Sur la période", 60_000)
+        shot("10_ornans")
     }
 }
