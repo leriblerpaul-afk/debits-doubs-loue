@@ -208,4 +208,60 @@ class AppScreenshotTest {
             shot("31_reglages_mf")
         }
     }
+
+    @Test fun crues() {
+        waitText("Crues")
+        // une alerte de démonstration pour voir son rendu (ligne rouge, liste)
+        kotlinx.coroutines.runBlocking {
+            val app = rule.activity.application as fr.perso.debitsdoubsloue.DebitsApp
+            app.vigicrues.ensureSeeded()
+            app.vigicrues.saveRule(
+                fr.perso.debitsdoubsloue.data.local.AlertRuleEntity(
+                    station = "U251201001", stationName = "Besançon", grandeur = "H", value = 3.0, label = "Démo : quais",
+                ),
+            )
+        }
+        rule.onAllNodesWithText("Crues", useUnmergedTree = true).onLast().performClick()
+        waitText("Vigilance crues")
+        waitText("mesure ", 120_000)
+        Thread.sleep(2000)
+        shot("40_crues")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Mes alertes"))
+        shot("41_crues_alertes")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Besançon"))
+        rule.onAllNodesWithText("Besançon").onFirst().performClick()
+        waitText("Prévision VigiCrues")
+        waitText("mesurée", 120_000)
+        Thread.sleep(2000)
+        shot("42_crue_station")
+        rule.onAllNodesWithText("Débit").onFirst().performClick()
+        waitText("Débit mesuré", 120_000)
+        Thread.sleep(1500)
+        shot("43_crue_debit")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ajouter une alerte"))
+        rule.onAllNodesWithText("Ajouter une alerte").onFirst().performClick()
+        waitText("Enregistrer")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Enregistrer"))
+        shot("44_crue_alerte")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crues historiques"))
+        shot("45_crue_historique")
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        waitText("Vigilance crues")
+        rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        rule.onAllNodesWithContentDescription("Gérer les stations VigiCrues").onFirst().performClick()
+        waitText("Ajouter une station")
+        shot("46_crues_gerer")
+        rule.onAllNodesWithText("Ajouter une station", useUnmergedTree = true).onFirst().performClick()
+        waitText("RS41", 60_000)
+        rule.onAllNodesWithText("RS41").onFirst().performClick()
+        waitText("U261", 60_000)
+        Thread.sleep(1000)
+        shot("47_crues_ajout")
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        waitText("Vigilance crues")
+        rule.onAllNodesWithContentDescription("Réglages").onFirst().performClick()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crues et alertes"))
+        shot("48_reglages_crues")
+    }
 }

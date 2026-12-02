@@ -57,6 +57,9 @@ import kotlin.math.pow
 data class XY(val x: Double, val y: Double)
 data class RefLine(val label: String, val y: Double, val color: Color)
 
+/** Prévision affichée après les observations : valeur centrale (pointillés) et fourchette min–max (bande). */
+data class ForecastSeries(val mean: List<XY>, val low: List<Double>? = null, val high: List<Double>? = null, val color: Color)
+
 /** Index du premier point d'abscisse ≥ x (liste triée). */
 private fun List<XY>.lowerBound(x: Double): Int {
     var lo = 0
@@ -86,12 +89,14 @@ fun LineChart(
     zoomable: Boolean = true,
     height: Dp = 260.dp,
     description: String = "Graphique",
+    forecast: ForecastSeries? = null,
 ) {
     val data = remember(points, logY) { if (logY) points.filter { it.y > 0 } else points }
-    val domainMin = data.firstOrNull()?.x ?: 0.0
-    val domainMax = data.lastOrNull()?.x ?: 1.0
-    var viewMin by remember(data) { mutableDoubleStateOf(domainMin) }
-    var viewMax by remember(data) { mutableDoubleStateOf(domainMax) }
+    val fc = forecast?.takeIf { it.mean.isNotEmpty() }
+    val domainMin = listOfNotNull(data.firstOrNull()?.x, fc?.mean?.first()?.x).minOrNull() ?: 0.0
+    val domainMax = listOfNotNull(data.lastOrNull()?.x, fc?.mean?.last()?.x).maxOrNull() ?: 1.0
+    var viewMin by remember(data, fc) { mutableDoubleStateOf(domainMin) }
+    var viewMax by remember(data, fc) { mutableDoubleStateOf(domainMax) }
     var selection by remember(data) { mutableStateOf<Double?>(null) }
     val measurer = rememberTextMeasurer()
 
@@ -169,7 +174,7 @@ fun LineChart(
         ) {
             drawChart(
                 data, viewMin, viewMax, selection, xAxis, yFormatter, unit, color, refLines, logY,
-                measurer, labelStyle, tipStyle, tipBold, gridColor, tipBg, surface,
+                measurer, labelStyle, tipStyle, tipBold, gridColor, tipBg, surface, fc,
             )
         }
         if (zoomed) {
@@ -202,6 +207,7 @@ private fun DrawScope.drawChart(
     gridColor: Color,
     tipBg: Color,
     surface: Color,
+    fc: ForecastSeries? = null,
 ) {
     val left = 48.dp.toPx()
     val right = 10.dp.toPx()
@@ -211,7 +217,7 @@ private fun DrawScope.drawChart(
     val h = size.height - top - bottom
     if (w <= 0 || h <= 0) return
 
-    if (data.isEmpty()) {
+    if (data.isEmpty() && fc == null) {
         val t = measurer.measure("Aucune donnée sur cette période", labelStyle)
         drawText(t, topLeft = Offset((size.width - t.size.width) / 2, (size.height - t.size.height) / 2))
         return
@@ -219,11 +225,18 @@ private fun DrawScope.drawChart(
 
     val from = (data.lowerBound(viewMin) - 1).coerceAtLeast(0)
     val to = (data.lowerBound(viewMax) + 1).coerceAtMost(data.size)
-    val visible = data.subList(from, to)
+    val visible = if (data.isEmpty()) emptyList() else data.subList(from, to.coerceAtLeast(from))
 
     var yMin = Double.MAX_VALUE
     var yMax = -Double.MAX_VALUE
     for (p in visible) { if (p.y < yMin) yMin = p.y; if (p.y > yMax) yMax = p.y }
+    fc?.mean?.forEachIndexed { i, p ->
+        if (p.x in viewMin..viewMax) {
+            val lo0 = fc.low?.getOrNull(i) ?: p.y; val hi0 = fc.high?.getOrNull(i) ?: p.y
+            yMin = min(yMin, min(lo0, p.y)); yMax = max(yMax, max(hi0, p.y))
+        }
+    }
+    if (yMin == Double.MAX_VALUE) { yMin = 0.0; yMax = 1.0 }
     refLines.forEach { if (!logY || it.y > 0) { yMin = min(yMin, it.y); yMax = max(yMax, it.y) } }
 
     fun tr(v: Double) = if (logY) log10(v) else v
@@ -305,6 +318,26 @@ private fun DrawScope.drawChart(
         }
     }
 
+    // Prévision : bande min–max puis valeur centrale en pointillés
+    fc?.let { f ->
+        clipRectSafe(left, top, w, h) {
+            if (f.low != null && f.high != null && f.low.size == f.mean.size) {
+                val band = Path()
+                f.mean.forEachIndexed { i, p -> val o = Offset(px(p.x), py(f.high[i])); if (i == 0) band.moveTo(o.x, o.y) else band.lineTo(o.x, o.y) }
+                for (i in f.mean.indices.reversed()) band.lineTo(px(f.mean[i].x), py(f.low[i]))
+                band.close()
+                drawPath(band, f.color.copy(alpha = 0.18f))
+            }
+            val line = Path()
+            f.mean.forEachIndexed { i, p -> if (i == 0) line.moveTo(px(p.x), py(p.y)) else line.lineTo(px(p.x), py(p.y)) }
+            drawPath(line, f.color, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f))))
+            val x0 = px(f.mean.first().x)
+            drawLine(f.color.copy(alpha = 0.5f), Offset(x0, top), Offset(x0, top + h), 1.dp.toPx())
+            val t = measurer.measure("prévision", labelStyle.copy(color = f.color, fontWeight = FontWeight.Bold))
+            drawText(t, topLeft = Offset(x0 + 3.dp.toPx(), top))
+        }
+    }
+
     // Lignes de référence
     refLines.forEach { r ->
         if (logY && r.y <= 0) return@forEach
@@ -316,8 +349,27 @@ private fun DrawScope.drawChart(
         drawText(t, topLeft = Offset(left + w - t.size.width - 4, ty))
     }
 
+    // Infobulle de prévision
+    if (selection != null && fc != null && (data.isEmpty() || selection > data.last().x)) {
+        val i = fc.mean.indices.minByOrNull { abs(fc.mean[it].x - selection) } ?: 0
+        val p = fc.mean[i]
+        val xp = px(p.x); val yp = py(p.y)
+        drawLine(fc.color.copy(alpha = 0.6f), Offset(xp, top), Offset(xp, top + h), 1.dp.toPx())
+        drawCircle(surface, 6.dp.toPx(), Offset(xp, yp)); drawCircle(fc.color, 4.dp.toPx(), Offset(xp, yp))
+        val range = if (fc.low != null && fc.high != null) " (${yFormatter(fc.low[i])} – ${yFormatter(fc.high[i])})" else ""
+        val t1 = measurer.measure("prévu ${yFormatter(p.y)} $unit$range", tipBold)
+        val t2 = measurer.measure(xAxis.tooltip(p.x), tipStyle)
+        val bw = max(t1.size.width, t2.size.width) + 16.dp.toPx()
+        val bh = t1.size.height + t2.size.height + 10.dp.toPx()
+        val bx = (xp - bw / 2).coerceIn(left, size.width - bw)
+        val by = if (yp - bh - 12.dp.toPx() > top) yp - bh - 12.dp.toPx() else min(yp + 12.dp.toPx(), top + h - bh)
+        drawRoundRect(tipBg, Offset(bx, by), Size(bw, bh), CornerRadius(8.dp.toPx()))
+        drawText(t1, topLeft = Offset(bx + 8.dp.toPx(), by + 5.dp.toPx()))
+        drawText(t2, topLeft = Offset(bx + 8.dp.toPx(), by + 5.dp.toPx() + t1.size.height))
+        return
+    }
     // Infobulle
-    if (selection != null) {
+    if (selection != null && data.isNotEmpty()) {
         val i = data.lowerBound(selection).coerceIn(0, data.size - 1)
         val p = if (i > 0 && abs(data[i - 1].x - selection) < abs(data[i].x - selection)) data[i - 1] else data[i]
         val xp = px(p.x)

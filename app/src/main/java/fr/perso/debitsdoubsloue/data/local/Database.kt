@@ -94,6 +94,58 @@ data class PiezoSeuilsEntity(
     val crise: Double? = null,
 )
 
+/** Station VigiCrues suivie (onglet Crues). [floodsJson] : crues historiques (JSON). */
+@Entity(tableName = "vc_stations")
+data class VcStationEntity(
+    @PrimaryKey val code: String,
+    val name: String,
+    val river: String,
+    val tronconCode: String,
+    val tronconName: String,
+    val prevision: Boolean,
+    val position: Int,
+    val floodsJson: String? = null,
+)
+
+/** Seuil d'alerte défini par l'utilisateur sur une station (grandeur « H » en m ou « Q » en m³/s). */
+@Entity(tableName = "alert_rules")
+data class AlertRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val station: String,
+    val stationName: String,
+    val grandeur: String,
+    val value: Double,
+    val label: String,
+    val enabled: Boolean = true,
+    /** Dernier état connu : niveau observé au-dessus du seuil. */
+    val above: Boolean = false,
+    /** Dernière heure (epoch s) de dépassement prévu déjà notifiée. */
+    val forecastNotified: Long? = null,
+)
+
+/** Dernier niveau de vigilance connu par tronçon (pour ne notifier que les changements). */
+@Entity(tableName = "vigi_state")
+data class VigiStateEntity(@PrimaryKey val troncon: String, val level: Int)
+
+@Dao
+interface VigicruesDao {
+    @Query("SELECT * FROM vc_stations ORDER BY position") fun observeStations(): Flow<List<VcStationEntity>>
+    @Query("SELECT * FROM vc_stations ORDER BY position") suspend fun stations(): List<VcStationEntity>
+    @Query("SELECT * FROM vc_stations WHERE code = :code") suspend fun station(code: String): VcStationEntity?
+    @Query("SELECT COUNT(*) FROM vc_stations") suspend fun count(): Int
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putStations(l: List<VcStationEntity>)
+    @Query("DELETE FROM vc_stations WHERE code = :code") suspend fun deleteStation(code: String)
+
+    @Query("SELECT * FROM alert_rules ORDER BY stationName, value") fun observeRules(): Flow<List<AlertRuleEntity>>
+    @Query("SELECT * FROM alert_rules ORDER BY stationName, value") suspend fun rules(): List<AlertRuleEntity>
+    @Query("SELECT * FROM alert_rules WHERE station = :code ORDER BY value") fun observeRulesFor(code: String): Flow<List<AlertRuleEntity>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRule(r: AlertRuleEntity): Long
+    @Query("DELETE FROM alert_rules WHERE id = :id") suspend fun deleteRule(id: Long)
+
+    @Query("SELECT * FROM vigi_state") suspend fun vigiStates(): List<VigiStateEntity>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putVigiStates(l: List<VigiStateEntity>)
+}
+
 @Dao
 interface PiezoDao {
     @Query("SELECT * FROM piezos ORDER BY position")
@@ -253,14 +305,16 @@ interface HydroDao {
         ObsEntity::class, ElabEntity::class, SyncEntity::class, StatsEntity::class, OfficialEntity::class,
         StationEntity::class,
         PiezoEntity::class, PiezoDayEntity::class, PiezoTrEntity::class, PiezoSeuilsEntity::class,
+        VcStationEntity::class, AlertRuleEntity::class, VigiStateEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HydroDao
     abstract fun piezoDao(): PiezoDao
+    abstract fun vigicruesDao(): VigicruesDao
 
     companion object {
         fun build(context: Context): AppDatabase =

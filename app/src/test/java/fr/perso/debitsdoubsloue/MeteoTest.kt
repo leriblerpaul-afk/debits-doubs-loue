@@ -312,3 +312,68 @@ class MeteoParsersTest {
         assertTrue(p.grids.first().values.all { it.isNaN() }) // pas encore de données il y a 6 h
     }
 }
+
+class AlertLogicTest {
+    private val L = fr.perso.debitsdoubsloue.vigicrues.AlertLogic
+    private fun fp(t: Long, v: Double) = fr.perso.debitsdoubsloue.vigicrues.ForecastPoint(t, null, v, null)
+
+    @Test fun crossingUpNotifiesOnce() {
+        val r1 = L.evaluate(3.0, wasAbove = false, latest = 3.1, forecast = emptyList(), lastForecastNotified = null)
+        assertTrue(r1.above && r1.notifyUp && !r1.notifyDown)
+        val r2 = L.evaluate(3.0, wasAbove = true, latest = 3.2, forecast = emptyList(), lastForecastNotified = null)
+        assertTrue(r2.above && !r2.notifyUp)
+    }
+
+    @Test fun hysteresisOnTheWayDown() {
+        assertTrue(L.evaluate(3.0, true, 2.97, emptyList(), null).above)       // dans la marge de 2 %
+        val down = L.evaluate(3.0, true, 2.90, emptyList(), null)
+        assertTrue(!down.above && down.notifyDown)
+    }
+
+    @Test fun unknownValueKeepsState() {
+        val r = L.evaluate(3.0, true, null, emptyList(), null)
+        assertTrue(r.above && !r.notifyDown && !r.notifyUp)
+    }
+
+    @Test fun forecastWarningNotRepeated() {
+        val fc = listOf(fp(1000, 2.5), fp(4600, 3.2), fp(8200, 3.6))
+        val r = L.evaluate(3.0, false, 2.4, fc, null)
+        assertTrue(r.notifyForecast); assertEquals(4600L, r.forecastHit!!.t)
+        assertTrue(!L.evaluate(3.0, false, 2.4, fc, 4600).notifyForecast)
+        // dépassement prévu nettement plus tôt : nouvelle alerte
+        assertTrue(L.evaluate(3.0, false, 2.4, listOf(fp(100, 3.1)), 20_000).notifyForecast)
+    }
+
+    @Test fun vigilanceChangesOnFollowedSections() {
+        val now = mapOf("RS41" to ("Loue" to 3), "RS32" to ("Doubs" to 1), "RS70" to ("Doubs aval" to 2), "X" to ("Ailleurs" to 4))
+        val ch = L.vigilanceChanges(mapOf("RS41" to 2, "RS32" to 2, "RS70" to 1), now, setOf("RS41", "RS32", "RS70"), minLevel = 2)
+        assertEquals(setOf("RS41", "RS32", "RS70"), ch.map { it.troncon }.toSet())
+        assertTrue(ch.first { it.troncon == "RS32" }.to == 1) // fin de vigilance signalée
+        assertTrue(L.vigilanceChanges(emptyMap(), now, setOf("RS70"), minLevel = 3).isEmpty()) // jaune ignoré si seuil orange
+    }
+}
+
+class VigicruesParseTest {
+    @Test fun forecastFormat() {
+        val json = """{"Simul":{"CdStationHydro":"M800001010","GrdSimul":"H","DtProdSimul":"2026-12-02T10:36:20+00:00","CommentSimul":"",
+            "Prevs":[{"DtPrev":"2026-12-02T20:20:00+00:00","ResMinPrev":4.06,"ResMoyPrev":4.21,"ResMaxPrev":4.35},
+                     {"DtPrev":"2026-12-02T20:10:00+00:00","ResMinPrev":3.93,"ResMoyPrev":4.07,"ResMaxPrev":4.21}]}}"""
+        val f = fr.perso.debitsdoubsloue.vigicrues.VigicruesApi.parseForecast(json, "H")
+        assertEquals(2, f.points.size)
+        assertEquals(4.07, f.points.first().mean, 1e-9) // triée par date
+        assertEquals(4.35, f.points.last().max!!, 1e-9)
+        assertTrue(f.comment == null)
+        assertTrue(fr.perso.debitsdoubsloue.vigicrues.VigicruesApi.parseForecast("""{"Simul":{"Prevs":[]}}""", "Q").points.isEmpty())
+    }
+
+    @Test fun relayVigilanceFormat() {
+        val (upd, t) = fr.perso.debitsdoubsloue.vigicrues.VigicruesApi.parseVigilance("""{"updated":"2026-12-02T21:04:14+00:00","t":{"RS41":["Loue",3],"RS32":["Doubs de l'Arcier à la Loue",1]}}""")
+        assertTrue(upd != null)
+        assertEquals("Loue" to 3, t["RS41"])
+    }
+
+    @Test fun floodYear() {
+        assertEquals("2018", fr.perso.debitsdoubsloue.vigicrues.HistoricFlood("Crue du 23/01/2018", 2.56, 613.0).year)
+        assertEquals("1910", fr.perso.debitsdoubsloue.vigicrues.HistoricFlood("Crue de janvier 1910", 8.48, null).year)
+    }
+}

@@ -30,6 +30,9 @@ data class Settings(
     val rainCacheDays: Int = 3,
     val baseLayer: String = "GRIS",
     val layers: Set<String> = setOf("rivers", "basins", "stations", "towns"),
+    /** Crues : alertes actives (seuils + vigilance), niveau de vigilance minimal notifié (2 jaune, 3 orange, 0 jamais). */
+    val alertsEnabled: Boolean = true,
+    val vigiNotifyLevel: Int = 2,
 )
 
 class Prefs(private val store: DataStore<Preferences>) {
@@ -43,6 +46,8 @@ class Prefs(private val store: DataStore<Preferences>) {
     private val rainCacheKey = intPreferencesKey("rain_cache_days")
     private val baseLayerKey = stringPreferencesKey("base_layer")
     private val layersKey = androidx.datastore.preferences.core.stringSetPreferencesKey("map_layers")
+    private val alertsKey = booleanPreferencesKey("alerts_enabled")
+    private val vigiLevelKey = intPreferencesKey("vigi_notify_level")
     private val rainOpenedKey = longPreferencesKey("rain_opened")
     private val lastUpdateCheckKey = longPreferencesKey("last_update_check")
     private val updVersionKey = stringPreferencesKey("upd_version")
@@ -61,6 +66,8 @@ class Prefs(private val store: DataStore<Preferences>) {
             rainCacheDays = p[rainCacheKey] ?: 3,
             baseLayer = p[baseLayerKey] ?: "GRIS",
             layers = p[layersKey] ?: setOf("rivers", "basins", "stations", "towns"),
+            alertsEnabled = p[alertsKey] ?: true,
+            vigiNotifyLevel = p[vigiLevelKey] ?: 2,
         )
     }
     val compact: Flow<Boolean> = settings.map { it.compact }
@@ -78,6 +85,8 @@ class Prefs(private val store: DataStore<Preferences>) {
     suspend fun setRainCacheDays(v: Int) { store.edit { it[rainCacheKey] = v } }
     suspend fun setBaseLayer(v: String) { store.edit { it[baseLayerKey] = v } }
     suspend fun setLayers(v: Set<String>) { store.edit { it[layersKey] = v } }
+    suspend fun setAlertsEnabled(v: Boolean) { store.edit { it[alertsKey] = v } }
+    suspend fun setVigiNotifyLevel(v: Int) { store.edit { it[vigiLevelKey] = v } }
     suspend fun markRainOpened() { store.edit { it[rainOpenedKey] = System.currentTimeMillis() } }
     suspend fun rainOpenedAt(): Long = store.data.first()[rainOpenedKey] ?: 0L
 

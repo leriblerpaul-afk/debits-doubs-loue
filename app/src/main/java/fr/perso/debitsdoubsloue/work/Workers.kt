@@ -106,6 +106,7 @@ object Workers {
                 )
                 .build(),
         )
+        AlertWorker.schedule(context, s.alertsEnabled)
         wm.enqueueUniquePeriodicWork(
             "stats-monthly",
             ExistingPeriodicWorkPolicy.UPDATE,

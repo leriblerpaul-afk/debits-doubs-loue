@@ -72,6 +72,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setTheme(t: ThemeMode) = viewModelScope.launch { app.prefs.setTheme(t) }
+    fun setAlerts(v: Boolean) = viewModelScope.launch { app.prefs.setAlertsEnabled(v); reschedule() }
+    fun setVigiLevel(v: Int) = viewModelScope.launch { app.prefs.setVigiNotifyLevel(v) }
     fun setWifiOnly(v: Boolean) = viewModelScope.launch { app.prefs.setWifiOnly(v); reschedule() }
     fun setArchive(h: Int) = viewModelScope.launch { app.prefs.setArchiveHours(h); reschedule() }
 
@@ -159,6 +161,29 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                             onClick = { vm.setTheme(t) },
                             shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
                         ) { Text(t.label) }
+                    }
+                }
+            }
+
+            SectionCard("Crues et alertes") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Alertes actives", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Le téléphone vérifie toutes les 15 minutes (≈ 1 à 5 Ko) vos seuils et la vigilance VigiCrues des tronçons suivis. " +
+                                "Android peut espacer les contrôles en mode économie d'énergie.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = s.alertsEnabled, onCheckedChange = vm::setAlerts)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Me prévenir d'un changement de vigilance", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    listOf(2 to "Dès le jaune", 3 to "Orange et rouge", 0 to "Jamais").forEach { (l, t) ->
+                        FilterChip(selected = s.vigiNotifyLevel == l, enabled = s.alertsEnabled, onClick = { vm.setVigiLevel(l) }, label = { Text(t) })
                     }
                 }
             }

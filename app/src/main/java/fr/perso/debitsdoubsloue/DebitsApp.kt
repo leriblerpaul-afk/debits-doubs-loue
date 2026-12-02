@@ -25,10 +25,12 @@ class DebitsApp : Application() {
     val secrets by lazy { fr.perso.debitsdoubsloue.meteo.SecretStore(this) }
     val meteoFrance by lazy { fr.perso.debitsdoubsloue.meteo.MeteoFranceClient(secrets) }
     val meteo by lazy { fr.perso.debitsdoubsloue.meteo.MeteoRepository(this, meteoFrance) }
+    val vigicrues by lazy { fr.perso.debitsdoubsloue.vigicrues.VigicruesRepository(database.vigicruesDao(), database.dao(), repository) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
+        fr.perso.debitsdoubsloue.work.Notifier.createChannels(this)
         appScope.launch {
             // Ne jamais empêcher l'appli de démarrer si la planification échoue.
             runCatching { Workers.schedule(this@DebitsApp, prefs.current()) }
