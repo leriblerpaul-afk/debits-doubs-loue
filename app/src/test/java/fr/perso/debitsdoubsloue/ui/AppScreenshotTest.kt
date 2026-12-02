@@ -217,6 +217,11 @@ class AppScreenshotTest {
         else rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true)) // liste paresseuse
     }
 
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
     @Test fun crues() {
         waitText("Crues")
         // une alerte de démonstration pour voir son rendu (ligne rouge, liste)
@@ -253,7 +258,7 @@ class AppScreenshotTest {
         shot("44_crue_alerte")
         scrollTo("Crues historiques")
         shot("45_crue_historique")
-        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        back()
         waitText("Vigilance crues")
         rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.onAllNodesWithContentDescription("Gérer les stations VigiCrues").onFirst().performClick()
@@ -265,8 +270,8 @@ class AppScreenshotTest {
         waitText("U261", 60_000)
         Thread.sleep(1000)
         shot("47_crues_ajout")
-        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
-        rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
+        back()
+        back()
         waitText("Vigilance crues")
         rule.onAllNodesWithContentDescription("Réglages").onFirst().performClick()
         scrollTo("Crues et alertes")
