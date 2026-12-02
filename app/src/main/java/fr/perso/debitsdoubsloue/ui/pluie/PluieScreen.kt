@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,8 @@ fun PluieScreen(onOpenStation: (String) -> Unit, onSettings: () -> Unit, vm: Plu
     val measurer = rememberTextMeasurer()
     val b = vm.layers.bounds
     val map = remember { MapState((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 7.5) }
-    LaunchedEffect(map.size) { if (map.size.width > 0) map.fit(b[0], b[1], b[2], b[3]) }
+    var fitted by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(map.size) { if (map.size.width > 0 && !fitted) { map.fit(b[0], b[1], b[2], b[3]); fitted = true } }
     val base = runCatching { BaseLayer.valueOf(s.baseLayer) }.getOrDefault(BaseLayer.GRIS)
 
     TileMap(

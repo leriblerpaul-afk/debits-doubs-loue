@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -83,7 +85,7 @@ class MapState(lon: Double, lat: Double, zoom: Double) {
     var lon by mutableDoubleStateOf(lon)
     var lat by mutableDoubleStateOf(lat)
     var zoom by mutableDoubleStateOf(zoom)
-    var size: IntSize = IntSize.Zero
+    var size by androidx.compose.runtime.mutableStateOf(IntSize.Zero)
 
     fun projector() = Projector(lon, lat, zoom, size)
 
@@ -112,6 +114,9 @@ class Projector(val lon: Double, val lat: Double, val zoom: Double, val size: In
 /** Chargeur de tuiles IGN (cache disque HTTP + cache mémoire). */
 object IgnTiles {
     private val cache = LruCache<String, ImageBitmap>(96)
+    @Volatile var loaded = 0; private set
+    @Volatile var failed = 0; private set
+    @Volatile var lastError: String? = null; private set
     private val pending = ConcurrentHashMap.newKeySet<String>()
     private val sem = Semaphore(6)
     @Volatile private var client: okhttp3.OkHttpClient? = null
@@ -136,12 +141,14 @@ object IgnTiles {
                     val bmp = withContext(Dispatchers.IO) {
                         val c = client ?: Network.client
                         c.newCall(Request.Builder().url(url(layer, z, x, y)).build()).execute().use { r ->
-                            if (!r.isSuccessful) null else r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            if (!r.isSuccessful) { lastError = "HTTP ${r.code}"; null }
+                            else r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) ?: run { lastError = "décodage"; null } }
                         }
                     }
-                    if (bmp != null) { cache.put(key, bmp.asImageBitmap()); onLoaded() }
+                    if (bmp != null) { cache.put(key, bmp.asImageBitmap()); loaded++; onLoaded() } else failed++
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                failed++; lastError = e.javaClass.simpleName + ": " + e.message
             } finally { pending.remove(key) }
         }
     }
@@ -167,7 +174,11 @@ fun TileMap(
     var tick by remember { mutableIntStateOf(0) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { IgnTiles.init(ctx.cacheDir) }
-    Box(modifier.background(Color(0xFFE9E7E2))) {
+    Box(
+        modifier
+            .background(Color(0xFFE9E7E2))
+            .semantics { contentDescription = "Carte : $tick tuiles affichées" + (IgnTiles.lastError?.let { " ($it)" } ?: "") },
+    ) {
         Canvas(
             Modifier
                 .fillMaxSize()

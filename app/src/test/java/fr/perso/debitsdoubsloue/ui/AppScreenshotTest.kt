@@ -18,6 +18,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import fr.perso.debitsdoubsloue.MainActivity
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -161,10 +162,19 @@ class AppScreenshotTest {
         waitText("Pluie")
         rule.onAllNodesWithText("Pluie", useUnmergedTree = true).onLast().performClick()
         waitText("Cours d'eau")
-        Thread.sleep(12_000)
-        rule.waitForIdle()
+        runCatching {
+            rule.waitUntil(40_000) {
+                rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("tuiles affichées", substring = true))
+                    .fetchSemanticsNodes().any { n ->
+                        n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)
+                            ?.firstOrNull()?.let { Regex("Carte : (\\d+)").find(it)?.groupValues?.get(1)?.toInt() ?: 0 }?.let { it >= 6 } == true
+                    }
+            }
+        }
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("tuiles affichées", substring = true)).fetchSemanticsNodes()
+            .forEach { println("ETAT CARTE : " + it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)) }
         shot("30_pluie")
-        rule.onAllNodesWithText("Saisir ma clé", useUnmergedTree = true).onFirst().performClick()
+        rule.onAllNodesWithText("Saisir ma clé", substring = true, useUnmergedTree = true).onFirst().performClick()
         waitText("Météo-France (module Pluie)")
         shot("31_reglages_mf")
     }
