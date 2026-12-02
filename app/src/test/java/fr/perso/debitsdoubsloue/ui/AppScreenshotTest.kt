@@ -76,7 +76,7 @@ class AppScreenshotTest {
         waitText("Localisation")
         shot("05_infos")
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
-        waitText("Mes stations")
+        waitText("Champagne-sur-Loue")
         rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.onAllNodesWithContentDescription("Liste compacte").onFirst().performClick()
         Thread.sleep(1000)

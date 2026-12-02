@@ -9,6 +9,22 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
 
 ---
 
+## Fonctionnalités
+
+- **Accueil** : vos stations par cours d'eau (amont → aval), débit et hauteur actuels, tendance,
+  heure de la dernière mesure, mini-graphique 48 h, pastille d'état (sous QMNA5, basses eaux, normal,
+  hautes eaux, > crue biennale). Tirer vers le bas pour rafraîchir ; mode liste compacte.
+- **Fiche station** :
+  - *Direct* : graphique Q ou H (24 h, 3 j, 7 j, 30 j, archive locale), valeur au toucher, zoom à deux
+    doigts, lignes de référence (module, QMNA5, crues 2/5/10 ans), min/max, export CSV ;
+  - *Historique* : toute la chronique Hub'Eau (QmnJ, QmM, QIXnJ, QINnJ, QIXM, HIXnJ, HIXM), dates « du … au … »
+    et raccourcis, graphique, synthèse, tableau avec statut/qualification, export CSV ;
+  - *Statistiques* : calculées dans l'appli (module, QMNA2/5, VCN3/10, crues de Gumbel 2 à 50 ans avec
+    intervalle de confiance, débits classés, débits mensuels, situation actuelle) ; saisie des valeurs officielles ;
+  - *Infos* : codes, coordonnées (ouvrir dans Maps), dates.
+- **En arrière-plan** : archivage horaire des mesures (au-delà des 30 jours de Hub'Eau) et recalcul mensuel
+  des statistiques.
+
 ## 1. Installer l'appli sur le téléphone
 
 1. Sur le téléphone, ouvrez la page **Releases** du dépôt :

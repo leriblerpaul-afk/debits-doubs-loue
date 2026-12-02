@@ -23,6 +23,13 @@ expliquer simplement, tout faire soi-même, ne jamais livrer une version qui ne 
 Marine #084873, canard #009BBD, vert #95C11F, turquoise #11E9BF, nuit #211841 (fond sombre), sable #E5E3DF.
 Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
 
-## Plan
-v0.1 squelette/thème/CI · v0.2 accueil direct · v0.3 fiche station Direct+Historique+CSV ·
-v0.4 statistiques (module Kotlin pur testé) · v1.0 gestion stations, archive locale, réglages, MAJ in-app.
+## Plan / état
+- v0.1 squelette/thème/CI. v0.4 (étapes 2-4 regroupées) : accueil direct, fiche station Direct/Historique/
+  Statistiques/Infos, stats (`stats/`, Kotlin pur testé), archive horaire (ArchiveWorker), recalcul mensuel.
+- Reste pour v1.0 : gestion des stations (recherche référentiel, ajout, glisser-déposer), réglages
+  (thème, fréquence, cache), mise à jour dans l'appli (nécessite un dépôt public ou un jeton), export CSV complet de l'archive.
+
+## Vérifier l'interface sans téléphone
+Mettre `[captures]` dans le message de commit : le job CI `captures` lance `AppScreenshotTest`
+(Robolectric, réseau Hub'Eau réel) et publie les PNG en artefact (`captures`), téléchargeables via l'API GitHub.
+Localement, Maven Central renvoie souvent 429 depuis la session cloud : se fier à la CI.
