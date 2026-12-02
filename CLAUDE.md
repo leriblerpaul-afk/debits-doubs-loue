@@ -51,6 +51,14 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   Radar : relais `.github/workflows/radar.yml` + `tools/radar_relay.py` (secret MF_API_KEY), release `radar-data`
   (prerelease), format binaire « RDR1 » gzip (uint16 1/100 mm), cumuls 15 min (6 h) et horaires (72 h).
   Captures : le job lit MF_API_KEY et l'injecte via `SecretStore.testOverride`.
+- v0.9 : onglet Crues (VigiCrues, `vigicrues/`). Services sans clé : `station.json/index.php?CdStationHydro=`
+  (CruesHistoriques, StationPrevision), `previsions.json/index.php?CdStationHydro=&FormatDate=iso[&GrdSimul=Q]`
+  (vide hors crue), `TronEntVigiCru.json[?CdEntVigiCru=RS41&TypEntVigiCru=8]` (tronçons, stations aNMoinsUn).
+  `observations.json` trop lourd (1 mois, sans gzip) → mesures via Hub'Eau (mêmes codes station, table obs).
+  Vigilance : `InfoVigiCru.geojson` (2 Mo) résumé par le relais en `vigicrues.json` (release radar-data).
+  Tronçons locaux RS31/RS32/RS41/RS70/RS17/RS18. Room v4 (vc_stations, alert_rules, vigi_state).
+  AlertWorker 15 min + `AlertLogic` (pur, testé : hystérésis 2 %, prévision renotifiée si avancée ≥ 3 h).
+  Relais radar : se relance lui-même en chaîne (cron GitHub trop irrégulier).
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 

@@ -38,6 +38,13 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   intensité ou cumuls, valeur au toucher, vigilance Doubs/Jura. Nécessite une clé gratuite Météo-France
   (Réglages › Météo-France) ; le radar passe par un relais GitHub Actions (`.github/workflows/radar.yml`, secret
   `MF_API_KEY`). Données Météo-France, fond © IGN, contours Sandre (BD TOPAGE).
+- **Crues** (onglet « Crues ») : vigilance VigiCrues des tronçons suivis (Doubs amont/aval, Loue, Allan,
+  Savoureuse…), 14 stations de prévision par défaut (hauteur, débit, tendance, écart à la crue historique la plus
+  proche), fiche avec graphique et **prévision VigiCrues** (fourchette), repères des crues historiques ; ajout de
+  n'importe quelle station VigiCrues de France par tronçon, renommage, glisser-déposer, suppression.
+  **Alertes** : seuils personnels (hauteur ou débit) avec notification au dépassement, au retour sous le seuil
+  et dès que VigiCrues *prévoit* de l'atteindre ; notification des changements de vigilance (réglable). Contrôle
+  par le téléphone toutes les 15 min (pas de serveur) ; la vigilance est relayée par `radar.yml` (`vigicrues.json`).
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.
