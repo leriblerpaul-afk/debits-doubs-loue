@@ -1,0 +1,210 @@
+package fr.perso.debitsdoubsloue
+
+import fr.perso.debitsdoubsloue.meteo.GeoTiff
+import fr.perso.debitsdoubsloue.meteo.Grid
+import fr.perso.debitsdoubsloue.meteo.PrecipColors
+import fr.perso.debitsdoubsloue.meteo.PrecipUnits
+import fr.perso.debitsdoubsloue.meteo.RateLimiter
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.Deflater
+
+/** Générateur de petits GeoTIFF de test (une bande, une seule bande de lignes). */
+object TiffWriter {
+    fun write(
+        w: Int, h: Int, data: FloatArray,
+        bits: Int = 32, sampleFormat: Int = 3, compression: Int = 1, predictor: Int = 1,
+        order: ByteOrder = ByteOrder.LITTLE_ENDIAN, noData: String? = null,
+        west: Double = 5.0, north: Double = 47.5, d: Double = 0.025,
+    ): ByteArray {
+        val bps = bits / 8
+        val raw = ByteBuffer.allocate(w * h * bps).order(order)
+        data.forEach { v ->
+            when {
+                sampleFormat == 3 && bits == 32 -> raw.putFloat(v)
+                bits == 16 -> raw.putShort(v.toInt().toShort())
+                bits == 32 -> raw.putInt(v.toInt())
+                else -> raw.put(v.toInt().toByte())
+            }
+        }
+        var pix = raw.array()
+        if (predictor == 2) {
+            val bb = ByteBuffer.wrap(pix.copyOf()).order(order)
+            for (y in 0 until h) for (x in w - 1 downTo 1) {
+                val p = (y * w + x) * bps; val q = p - bps
+                when (bps) { 2 -> bb.putShort(p, (bb.getShort(p) - bb.getShort(q)).toShort()); 4 -> bb.putInt(p, bb.getInt(p) - bb.getInt(q)); 1 -> bb.put(p, (bb.get(p) - bb.get(q)).toByte()) }
+            }
+            pix = bb.array()
+        }
+        if (predictor == 3) {
+            // octets de poids fort d'abord, entrelacés par plan, puis différences horizontales
+            val be = ByteBuffer.allocate(pix.size).order(ByteOrder.BIG_ENDIAN); data.forEach { be.putFloat(it) }
+            val src = be.array(); val out = ByteArray(src.size); val rowLen = w * bps
+            for (y in 0 until h) {
+                val base = y * rowLen
+                for (s in 0 until w) for (b in 0 until bps) out[base + b * w + s] = src[base + s * bps + b]
+                for (i in rowLen - 1 downTo 1) out[base + i] = (out[base + i] - out[base + i - 1]).toByte()
+            }
+            pix = out
+        }
+        val strip = when (compression) {
+            8 -> { val def = Deflater(); def.setInput(pix); def.finish(); val o = ByteArrayOutputStream(); val t = ByteArray(4096); while (!def.finished()) o.write(t, 0, def.deflate(t)); o.toByteArray() }
+            5 -> lzw(pix)
+            else -> pix
+        }
+        // Mise en page : en-tête (8) | données | IFD | valeurs hors IFD
+        val entries = mutableListOf<Triple<Int, Int, Any>>() // tag, type, valeur
+        entries += Triple(256, 3, intArrayOf(w)); entries += Triple(257, 3, intArrayOf(h))
+        entries += Triple(258, 3, intArrayOf(bits)); entries += Triple(259, 3, intArrayOf(compression))
+        entries += Triple(262, 3, intArrayOf(1)); entries += Triple(273, 4, intArrayOf(8))
+        entries += Triple(277, 3, intArrayOf(1)); entries += Triple(278, 3, intArrayOf(h))
+        entries += Triple(279, 4, intArrayOf(strip.size)); entries += Triple(317, 3, intArrayOf(predictor))
+        entries += Triple(339, 3, intArrayOf(sampleFormat))
+        entries += Triple(33550, 12, doubleArrayOf(d, d, 0.0))
+        entries += Triple(33922, 12, doubleArrayOf(0.0, 0.0, 0.0, west, north, 0.0))
+        if (noData != null) entries += Triple(42113, 2, noData + "\u0000")
+        entries.sortBy { it.first }
+        val ifdOff = 8 + strip.size + (strip.size % 2)
+        val extraStart = ifdOff + 2 + entries.size * 12 + 4
+        val extra = ByteBuffer.allocate(4096).order(order)
+        val ifd = ByteBuffer.allocate(2 + entries.size * 12 + 4).order(order)
+        ifd.putShort(entries.size.toShort())
+        for ((tag, type, v) in entries) {
+            ifd.putShort(tag.toShort()); ifd.putShort(type.toShort())
+            when (v) {
+                is IntArray -> { ifd.putInt(v.size); if (type == 3) { ifd.putShort(v[0].toShort()); ifd.putShort(0) } else ifd.putInt(v[0]) }
+                is DoubleArray -> { ifd.putInt(v.size); ifd.putInt(extraStart + extra.position()); v.forEach { extra.putDouble(it) } }
+                is String -> { val b = v.toByteArray(); ifd.putInt(b.size); if (b.size <= 4) { ifd.put(b.copyOf(4)) } else { ifd.putInt(extraStart + extra.position()); extra.put(b) } }
+            }
+        }
+        ifd.putInt(0)
+        val out = ByteArrayOutputStream()
+        val head = ByteBuffer.allocate(8).order(order)
+        head.put(if (order == ByteOrder.LITTLE_ENDIAN) 'I'.code.toByte() else 'M'.code.toByte())
+        head.put(if (order == ByteOrder.LITTLE_ENDIAN) 'I'.code.toByte() else 'M'.code.toByte())
+        head.putShort(42); head.putInt(ifdOff)
+        out.write(head.array()); out.write(strip); if (strip.size % 2 == 1) out.write(0)
+        out.write(ifd.array()); out.write(extra.array(), 0, extra.position())
+        return out.toByteArray()
+    }
+
+    private fun lzw(data: ByteArray): ByteArray {
+        val bits = ArrayList<Boolean>()
+        fun emit(code: Int, len: Int) { for (i in len - 1 downTo 0) bits.add((code shr i) and 1 == 1) }
+        val dict = HashMap<List<Byte>, Int>()
+        fun reset() { dict.clear(); for (i in 0 until 256) dict[listOf(i.toByte())] = i }
+        reset(); var next = 258; var len = 9
+        emit(256, len)
+        var w = listOf<Byte>()
+        for (b in data) {
+            val wc = w + b
+            if (dict.containsKey(wc)) { w = wc } else {
+                emit(dict[w]!!, len)
+                dict[wc] = next++
+                if (next + 1 >= 512 && len == 9) len = 10 else if (next + 1 >= 1024 && len == 10) len = 11 else if (next + 1 >= 2048 && len == 11) len = 12
+                w = listOf(b)
+            }
+        }
+        if (w.isNotEmpty()) emit(dict[w]!!, len)
+        emit(257, len)
+        val out = ByteArray((bits.size + 7) / 8)
+        bits.forEachIndexed { i, b -> if (b) out[i / 8] = (out[i / 8].toInt() or (1 shl (7 - i % 8))).toByte() }
+        return out
+    }
+}
+
+class GeoTiffTest {
+    private val w = 5; private val h = 3
+    private val data = FloatArray(w * h) { it * 0.5f }
+
+    private fun check(bytes: ByteArray, expected: FloatArray = data) {
+        val g = GeoTiff.decode(bytes)
+        assertEquals(w, g.width); assertEquals(h, g.height)
+        assertArrayEquals(expected, g.values, 1e-5f)
+        assertEquals(5.0, g.west, 1e-9); assertEquals(47.5, g.north, 1e-9); assertEquals(0.025, g.dLon, 1e-12)
+    }
+
+    @Test fun float32Uncompressed() = check(TiffWriter.write(w, h, data))
+    @Test fun float32BigEndian() = check(TiffWriter.write(w, h, data, order = ByteOrder.BIG_ENDIAN))
+    @Test fun float32Deflate() = check(TiffWriter.write(w, h, data, compression = 8))
+    @Test fun float32DeflateFloatPredictor() = check(TiffWriter.write(w, h, data, compression = 8, predictor = 3))
+    @Test fun float32Lzw() = check(TiffWriter.write(w, h, data, compression = 5))
+    @Test fun int16DeflateHorizontalPredictor() {
+        val ints = FloatArray(w * h) { (it * 7 - 20).toFloat() }
+        check(TiffWriter.write(w, h, ints, bits = 16, sampleFormat = 2, compression = 8, predictor = 2), ints)
+    }
+    @Test fun noDataBecomesNaN() {
+        val d = data.copyOf().also { it[3] = -9999f }
+        val g = GeoTiff.decode(TiffWriter.write(w, h, d, noData = "-9999"))
+        assertTrue(g.values[3].isNaN())
+        assertEquals(1.0f, g.values[2], 1e-6f)
+    }
+    @Test fun geoLookup() {
+        val g = GeoTiff.decode(TiffWriter.write(w, h, data))
+        // maille (x=2, y=1) : lon 5,05–5,075 ; lat 47,475–47,45
+        assertEquals(data[1 * w + 2], g.valueAt(5.06, 47.46)!!, 1e-6f)
+        assertNull(g.valueAt(4.9, 47.4))
+    }
+    @Test(expected = GeoTiff.FormatException::class) fun rejectsNonTiff() { GeoTiff.decode("hello world".toByteArray()) }
+}
+
+class PrecipMathTest {
+    private fun grid(vararg v: Float) = Grid(v.size, 1, 5.0, 47.0, 0.1, 0.1, v)
+
+    @Test fun cumulFromRunAccumulations() {
+        val at6 = grid(10f, 2f, Float.NaN, 5f)
+        val at3 = grid(4f, 2.5f, 1f, 5f)
+        val d = Grid.difference(at6, at3)
+        assertEquals(6f, d.values[0], 1e-6f)
+        assertEquals(0f, d.values[1], 1e-6f) // jamais négatif
+        assertTrue(d.values[2].isNaN())
+        assertEquals(0f, d.values[3], 1e-6f)
+        assertEquals(10f, Grid.difference(at6, null).values[0], 1e-6f)
+    }
+
+    @Test fun cumulBySum() {
+        val s = Grid.sum(listOf(grid(1f, 2f), grid(0.5f, 0f), grid(2f, 1f)))!!
+        assertArrayEquals(floatArrayOf(3.5f, 3f), s.values, 1e-6f)
+        assertNull(Grid.sum(emptyList()))
+    }
+
+    @Test fun units() {
+        assertEquals(12f, PrecipUnits.kgm2ToMm(12f), 0f)
+        assertEquals(3.6f, PrecipUnits.rateToMmPerHour(0.001f), 1e-5f)
+    }
+
+    @Test fun colorScales() {
+        assertEquals(0, PrecipColors.color(0.05f, cumul = false))
+        assertEquals(0, PrecipColors.color(Float.NaN, cumul = false))
+        val light = PrecipColors.color(0.2f, cumul = false)
+        val heavy = PrecipColors.color(60f, cumul = false)
+        assertTrue(light != 0 && heavy != 0 && light != heavy)
+        assertEquals(PrecipColors.color(12f, true), PrecipColors.color(14.9f, true)) // même classe 10–15 mm
+        assertEquals(0x80, (PrecipColors.color(5f, true, alpha = 0.5f) ushr 24) and 0xFF)
+        assertEquals(PrecipColors.INTENSITY.size, PrecipColors.colors(false).size)
+        assertEquals(PrecipColors.CUMUL.size, PrecipColors.colors(true).size)
+    }
+}
+
+class RateLimiterTest {
+    @Test fun spacingAndQuota() = runTest {
+        var now = 0L
+        val sleeps = mutableListOf<Long>()
+        val rl = RateLimiter(maxPerMinute = 3, minSpacingMs = 250, clock = { now }, sleeper = { sleeps += it; now += it })
+        rl.acquire(); rl.acquire(); rl.acquire()
+        assertEquals(listOf(250L, 250L), sleeps)    // espacement minimal
+        rl.acquire()                                 // 4e requête : attendre la fin de la minute glissante
+        assertEquals(60_000L, now)
+        rl.penalize(5_000)
+        val before = now
+        rl.acquire()
+        assertTrue(now - before >= 5_000)           // pause après 429
+    }
+}
