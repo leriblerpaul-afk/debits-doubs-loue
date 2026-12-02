@@ -53,7 +53,7 @@ class CrueStationViewModel(application: Application, handle: SavedStateHandle) :
         load()
     }
 
-    fun setGrandeur(g: String) { if (g != _state.value.grandeur) { _state.update { it.copy(grandeur = g, forecast = null) }; load() } }
+    fun setGrandeur(g: String) { if (g != _state.value.grandeur) { _state.update { it.copy(grandeur = g, forecast = null, series = emptyList()) }; load() } }
     fun setHours(h: Long) { if (h != _state.value.hours) { _state.update { it.copy(hours = h) }; load() } }
 
     private fun load() {

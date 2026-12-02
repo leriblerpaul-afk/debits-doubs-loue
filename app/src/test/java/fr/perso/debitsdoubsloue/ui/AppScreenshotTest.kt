@@ -209,6 +209,13 @@ class AppScreenshotTest {
         }
     }
 
+    /** Défile jusqu'au texte dans le conteneur vertical qui le contient (il peut y avoir des rangées horizontales). */
+    private fun scrollTo(text: String) {
+        val inside = rule.onAllNodes(hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(hasText(text, substring = true)))
+        if (inside.fetchSemanticsNodes().isNotEmpty()) inside.onFirst().performScrollToNode(hasText(text, substring = true))
+        else rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true)) // liste paresseuse
+    }
+
     @Test fun crues() {
         waitText("Crues")
         // une alerte de démonstration pour voir son rendu (ligne rouge, liste)
@@ -226,9 +233,9 @@ class AppScreenshotTest {
         waitText("mesure ", 120_000)
         Thread.sleep(2000)
         shot("40_crues")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Mes alertes"))
+        scrollTo("Mes alertes")
         shot("41_crues_alertes")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Besançon"))
+        scrollTo("Besançon")
         rule.onAllNodesWithText("Besançon").onFirst().performClick()
         waitText("Prévision VigiCrues")
         waitText("mesurée", 120_000)
@@ -238,12 +245,12 @@ class AppScreenshotTest {
         waitText("Débit mesuré", 120_000)
         Thread.sleep(1500)
         shot("43_crue_debit")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ajouter une alerte"))
+        scrollTo("Ajouter une alerte")
         rule.onAllNodesWithText("Ajouter une alerte").onFirst().performClick()
         waitText("Enregistrer")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Enregistrer"))
+        scrollTo("Enregistrer")
         shot("44_crue_alerte")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crues historiques"))
+        scrollTo("Crues historiques")
         shot("45_crue_historique")
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Vigilance crues")
@@ -261,7 +268,7 @@ class AppScreenshotTest {
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Vigilance crues")
         rule.onAllNodesWithContentDescription("Réglages").onFirst().performClick()
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crues et alertes"))
+        scrollTo("Crues et alertes")
         shot("48_reglages_crues")
     }
 }
