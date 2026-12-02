@@ -1,0 +1,259 @@
+package fr.perso.debitsdoubsloue.data
+
+import fr.perso.debitsdoubsloue.data.local.ElabEntity
+import fr.perso.debitsdoubsloue.data.local.HydroDao
+import fr.perso.debitsdoubsloue.data.local.ObsEntity
+import fr.perso.debitsdoubsloue.data.local.OfficialEntity
+import fr.perso.debitsdoubsloue.data.local.StatsEntity
+import fr.perso.debitsdoubsloue.data.local.SyncEntity
+import fr.perso.debitsdoubsloue.data.model.StationDef
+import fr.perso.debitsdoubsloue.data.remote.ElabDto
+import fr.perso.debitsdoubsloue.data.remote.HubEauApi
+import fr.perso.debitsdoubsloue.data.remote.Network
+import fr.perso.debitsdoubsloue.data.remote.StationDto
+import fr.perso.debitsdoubsloue.data.remote.TrDto
+import fr.perso.debitsdoubsloue.stats.DailyValue
+import fr.perso.debitsdoubsloue.stats.DischargeStats
+import fr.perso.debitsdoubsloue.stats.HeightStats
+import fr.perso.debitsdoubsloue.stats.HydroStats
+import fr.perso.debitsdoubsloue.stats.RefValues
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
+
+/** Point de série : t en secondes epoch UTC (temps réel) ou jour epoch (élaboré), v en m³/s ou m. */
+data class Point(val t: Long, val v: Double)
+
+data class ElabPoint(val day: LocalDate, val v: Double, val statut: Int?, val qualification: Int?)
+
+sealed interface StationStats {
+    val computedAt: Long
+    data class Discharge(val stats: DischargeStats, override val computedAt: Long) : StationStats
+    data class Height(val stats: HeightStats, override val computedAt: Long) : StationStats
+}
+
+class HydroRepository(
+    private val dao: HydroDao,
+    private val api: HubEauApi = Network.hubEau,
+) {
+    private val locks = ConcurrentHashMap<String, Mutex>()
+    private fun lock(key: String) = locks.getOrPut(key) { Mutex() }
+    private val stationInfoCache = ConcurrentHashMap<String, StationDto>()
+
+    // ------------------------------------------------------------------ temps réel
+
+    /** Récupère les mesures temps réel manquantes depuis [fromEpoch] (borné aux 30 jours de Hub'Eau). */
+    suspend fun refreshRealtime(code: String, grandeur: String, fromEpoch: Long) = withContext(Dispatchers.IO) {
+        val key = "tr:$code:$grandeur"
+        lock(key).withLock {
+            val now = Instant.now().epochSecond
+            val from = maxOf(fromEpoch, now - 30 * 86400L + 3600)
+            val sync = dao.sync(key)
+            val latest = dao.latestObs(code, grandeur)?.t
+            val covered = sync?.coveredFrom
+            val fetchFrom = if (covered == null || latest == null || covered > from + 900) from
+            else maxOf(from, latest - 3 * 3600)
+            val points = fetchTr(code, grandeur, fetchFrom)
+            if (points.isNotEmpty()) dao.insertObs(points)
+            dao.putSync(SyncEntity(key, System.currentTimeMillis(), minOf(covered ?: fetchFrom, fetchFrom)))
+        }
+    }
+
+    /** Rafraîchit H (et Q si la station en mesure) sur [hours] heures. */
+    suspend fun refreshStation(st: StationDef, hours: Long = 48) {
+        val from = Instant.now().epochSecond - hours * 3600
+        if (st.hasDischarge) refreshRealtime(st.codeStation, "Q", from)
+        refreshRealtime(st.codeStation, "H", from)
+    }
+
+    private suspend fun fetchTr(code: String, g: String, fromEpoch: Long): List<ObsEntity> {
+        val out = ArrayList<ObsEntity>()
+        val fromIso = Instant.ofEpochSecond(fromEpoch).truncatedTo(ChronoUnit.SECONDS).toString()
+        var page = api.observationsTr(code, g, fromIso)
+        var guard = 0
+        while (true) {
+            page.data.toEntities(code, g, out)
+            val next = page.next ?: break
+            if (page.data.isEmpty() || ++guard > 30) break
+            page = api.observationsTrNext(next)
+        }
+        return out
+    }
+
+    private fun List<TrDto>.toEntities(code: String, g: String, out: MutableList<ObsEntity>) {
+        for (d in this) {
+            val v = d.value ?: continue
+            val t = runCatching { Instant.parse(d.date).epochSecond }.getOrNull() ?: continue
+            out += ObsEntity(code, g, t, v / 1000.0) // l/s → m³/s ; mm → m
+        }
+    }
+
+    suspend fun series(code: String, grandeur: String, fromEpoch: Long, toEpoch: Long = Long.MAX_VALUE): List<Point> =
+        withContext(Dispatchers.IO) { dao.obs(code, grandeur, fromEpoch, toEpoch).map { Point(it.t, it.v) } }
+
+    suspend fun allSeries(code: String, grandeur: String): List<Point> =
+        withContext(Dispatchers.IO) { dao.allObs(code, grandeur).map { Point(it.t, it.v) } }
+
+    suspend fun oldestArchived(code: String, grandeur: String): Long? = withContext(Dispatchers.IO) {
+        dao.oldestObsTime(code, grandeur)
+    }
+
+    // ------------------------------------------------------------------ données élaborées
+
+    /**
+     * S'assure que la chronique élaborée [grandeur] est en cache. Premier appel : toute la chronique
+     * (pagination complète). Ensuite : mise à jour des 90 derniers jours au plus une fois par [maxAgeMillis].
+     */
+    suspend fun ensureElab(st: StationDef, grandeur: String, maxAgeMillis: Long = 12 * 3600_000L) =
+        withContext(Dispatchers.IO) {
+            val code = st.codeStation
+            val key = "elab:$code:$grandeur"
+            lock(key).withLock {
+                val sync = dao.sync(key)
+                if (sync != null && System.currentTimeMillis() - sync.lastFetch < maxAgeMillis) return@withLock
+                val latestDay = dao.latestElabDay(code, grandeur)
+                val from = latestDay?.let { LocalDate.ofEpochDay(it - 90).toString() }
+                var list = fetchElab(code, grandeur, from)
+                if (list.isEmpty() && latestDay == null && st.codeSite != code) {
+                    list = fetchElab(st.codeSite, grandeur, from)
+                }
+                val entities = list.mapNotNull { d ->
+                    val v = d.value ?: return@mapNotNull null
+                    val day = runCatching { LocalDate.parse(d.date.take(10)).toEpochDay() }.getOrNull()
+                        ?: return@mapNotNull null
+                    ElabEntity(code, grandeur, day, v / 1000.0, d.statut, d.qualification)
+                }.associateBy { it.day }.values.toList()
+                entities.chunked(5000).forEach { dao.insertElab(it) }
+                dao.putSync(SyncEntity(key, System.currentTimeMillis(), null))
+            }
+        }
+
+    private suspend fun fetchElab(code: String, g: String, from: String?): List<ElabDto> {
+        val out = ArrayList<ElabDto>()
+        var page = api.obsElab(code, g, from = from)
+        var guard = 0
+        while (true) {
+            out += page.data
+            val next = page.next ?: break
+            if (page.data.isEmpty() || ++guard > 100) break
+            page = api.obsElabNext(next)
+        }
+        return out
+    }
+
+    suspend fun elab(code: String, grandeur: String, from: LocalDate? = null, to: LocalDate? = null): List<ElabPoint> =
+        withContext(Dispatchers.IO) {
+            dao.elab(code, grandeur, from?.toEpochDay() ?: Long.MIN_VALUE, to?.toEpochDay() ?: Long.MAX_VALUE)
+                .map { ElabPoint(LocalDate.ofEpochDay(it.day), it.v, it.statut, it.qualification) }
+        }
+
+    suspend fun elabBounds(code: String, grandeur: String): Pair<LocalDate, LocalDate>? = withContext(Dispatchers.IO) {
+        val a = dao.oldestElabDay(code, grandeur) ?: return@withContext null
+        val b = dao.latestElabDay(code, grandeur) ?: return@withContext null
+        LocalDate.ofEpochDay(a) to LocalDate.ofEpochDay(b)
+    }
+
+    // ------------------------------------------------------------------ statistiques
+
+    suspend fun cachedStats(code: String): StationStats? = withContext(Dispatchers.IO) {
+        val e = dao.stats(code) ?: return@withContext null
+        decode(e)
+    }
+
+    private fun decode(e: StatsEntity): StationStats? = runCatching {
+        when (e.kind) {
+            "Q" -> StationStats.Discharge(Network.json.decodeFromString<DischargeStats>(e.json), e.computedAt)
+            else -> StationStats.Height(Network.json.decodeFromString<HeightStats>(e.json), e.computedAt)
+        }
+    }.getOrNull()
+
+    /** Statistiques en cache si elles ont moins de 30 jours, sinon (ou si [force]) recalculées. */
+    suspend fun stats(st: StationDef, force: Boolean = false): StationStats {
+        val cached = cachedStats(st.codeStation)
+        if (!force && cached != null && System.currentTimeMillis() - cached.computedAt < STATS_MAX_AGE) return cached
+        return computeStats(st, refreshData = force || cached != null)
+    }
+
+    private suspend fun computeStats(st: StationDef, refreshData: Boolean): StationStats {
+        val maxAge = if (refreshData) 0L else 12 * 3600_000L
+        val now = System.currentTimeMillis()
+        return if (st.hasDischarge) {
+            ensureElab(st, "QmnJ", maxAge)
+            runCatching { ensureElab(st, "QIXnJ", maxAge) }
+            val daily = dailyValues(st.codeStation, "QmnJ")
+            val inst = dailyValues(st.codeStation, "QIXnJ")
+            val s = withContext(Dispatchers.Default) { HydroStats.discharge(daily, inst) }
+            withContext(Dispatchers.IO) {
+                dao.putStats(StatsEntity(st.codeStation, "Q", Network.json.encodeToString(DischargeStats.serializer(), s), now))
+            }
+            StationStats.Discharge(s, now)
+        } else {
+            ensureElab(st, "HIXnJ", maxAge)
+            val daily = dailyValues(st.codeStation, "HIXnJ")
+            val s = withContext(Dispatchers.Default) { HydroStats.height(daily) }
+            withContext(Dispatchers.IO) {
+                dao.putStats(StatsEntity(st.codeStation, "H", Network.json.encodeToString(HeightStats.serializer(), s), now))
+            }
+            StationStats.Height(s, now)
+        }
+    }
+
+    suspend fun dailyValues(code: String, grandeur: String): List<DailyValue> =
+        elab(code, grandeur).map { DailyValue(it.day, it.v) }
+
+    fun observeStatStamps() = dao.observeStatStamps()
+
+    // ------------------------------------------------------------------ valeurs officielles
+
+    suspend fun official(code: String): OfficialEntity? = withContext(Dispatchers.IO) { dao.official(code) }
+    fun observeOfficial(code: String) = dao.observeOfficial(code)
+    suspend fun saveOfficial(o: OfficialEntity) = withContext(Dispatchers.IO) { dao.putOfficial(o) }
+
+    // ------------------------------------------------------------------ référentiel
+
+    suspend fun stationInfo(code: String): StationDto? = withContext(Dispatchers.IO) {
+        stationInfoCache[code] ?: api.stations(code).data.firstOrNull()?.also { stationInfoCache[code] = it }
+    }
+
+    companion object {
+        const val STATS_MAX_AGE = 30L * 24 * 3600_000L
+
+        /** Valeurs de référence : officielles en priorité, sinon calculées. */
+        fun refValues(s: DischargeStats?, o: OfficialEntity?): RefValues {
+            val flood = s?.floodInstant?.takeIf { it.quantiles.isNotEmpty() } ?: s?.floodDaily
+            fun q(t: Int) = flood?.quantiles?.firstOrNull { it.period == t }?.value
+            return RefValues(
+                module = o?.module ?: s?.module,
+                qmna5 = o?.qmna5 ?: s?.lowFlow?.qmna5,
+                q2 = o?.q2 ?: q(2),
+                q5 = o?.q5 ?: q(5),
+                q10 = o?.q10 ?: q(10),
+                q75 = s?.duration?.table?.firstOrNull { it.first == 75 }?.second,
+                q10pct = s?.duration?.table?.firstOrNull { it.first == 10 }?.second,
+            )
+        }
+
+        fun statutLabel(code: Int?): String = when (code) {
+            4 -> "Brute"
+            8 -> "Corrigée"
+            12 -> "Pré-validée"
+            16 -> "Validée"
+            null -> "—"
+            else -> "code $code"
+        }
+
+        fun qualificationLabel(code: Int?): String = when (code) {
+            0, 16 -> "Non qualifiée"
+            8 -> "Incorrecte"
+            12 -> "Douteuse"
+            20 -> "Bonne"
+            null -> "—"
+            else -> "code $code"
+        }
+    }
+}

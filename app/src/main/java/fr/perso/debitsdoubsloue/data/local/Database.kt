@@ -1,0 +1,116 @@
+package fr.perso.debitsdoubsloue.data.local
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+/** Mesure temps réel (aussi l'archive locale au-delà des 30 jours de Hub'Eau). t en secondes epoch UTC. */
+@Entity(tableName = "obs", primaryKeys = ["station", "grandeur", "t"])
+data class ObsEntity(val station: String, val grandeur: String, val t: Long, val v: Double)
+
+/** Donnée élaborée journalière ou mensuelle. day = jour epoch (LocalDate.toEpochDay). */
+@Entity(tableName = "elab", primaryKeys = ["station", "grandeur", "day"])
+data class ElabEntity(
+    val station: String,
+    val grandeur: String,
+    val day: Long,
+    val v: Double,
+    val statut: Int?,
+    val qualification: Int?,
+)
+
+@Entity(tableName = "sync")
+data class SyncEntity(@PrimaryKey val key: String, val lastFetch: Long, val coveredFrom: Long?)
+
+@Entity(tableName = "stats")
+data class StatsEntity(@PrimaryKey val station: String, val kind: String, val json: String, val computedAt: Long)
+
+@Entity(tableName = "official")
+data class OfficialEntity(
+    @PrimaryKey val station: String,
+    val module: Double? = null,
+    val qmna5: Double? = null,
+    val q2: Double? = null,
+    val q5: Double? = null,
+    val q10: Double? = null,
+    val q20: Double? = null,
+    val q50: Double? = null,
+)
+
+data class StatStamp(val station: String, val computedAt: Long)
+
+@Dao
+interface HydroDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertObs(list: List<ObsEntity>)
+
+    @Query("SELECT * FROM obs WHERE station = :s AND grandeur = :g AND t BETWEEN :from AND :to ORDER BY t")
+    suspend fun obs(s: String, g: String, from: Long, to: Long): List<ObsEntity>
+
+    @Query("SELECT * FROM obs WHERE station = :s AND grandeur = :g ORDER BY t DESC LIMIT 1")
+    suspend fun latestObs(s: String, g: String): ObsEntity?
+
+    @Query("SELECT MIN(t) FROM obs WHERE station = :s AND grandeur = :g")
+    suspend fun oldestObsTime(s: String, g: String): Long?
+
+    @Query("SELECT * FROM obs WHERE station = :s AND grandeur = :g ORDER BY t")
+    suspend fun allObs(s: String, g: String): List<ObsEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertElab(list: List<ElabEntity>)
+
+    @Query("SELECT * FROM elab WHERE station = :s AND grandeur = :g AND day BETWEEN :from AND :to ORDER BY day")
+    suspend fun elab(s: String, g: String, from: Long, to: Long): List<ElabEntity>
+
+    @Query("SELECT MAX(day) FROM elab WHERE station = :s AND grandeur = :g")
+    suspend fun latestElabDay(s: String, g: String): Long?
+
+    @Query("SELECT MIN(day) FROM elab WHERE station = :s AND grandeur = :g")
+    suspend fun oldestElabDay(s: String, g: String): Long?
+
+    @Query("SELECT * FROM sync WHERE `key` = :key")
+    suspend fun sync(key: String): SyncEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSync(s: SyncEntity)
+
+    @Query("SELECT * FROM stats WHERE station = :s")
+    suspend fun stats(s: String): StatsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putStats(s: StatsEntity)
+
+    @Query("SELECT station, computedAt FROM stats")
+    fun observeStatStamps(): Flow<List<StatStamp>>
+
+    @Query("SELECT * FROM official WHERE station = :s")
+    suspend fun official(s: String): OfficialEntity?
+
+    @Query("SELECT * FROM official WHERE station = :s")
+    fun observeOfficial(s: String): Flow<OfficialEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putOfficial(o: OfficialEntity)
+}
+
+@Database(
+    entities = [ObsEntity::class, ElabEntity::class, SyncEntity::class, StatsEntity::class, OfficialEntity::class],
+    version = 1,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): HydroDao
+
+    companion object {
+        fun build(context: Context): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, "debits.db").build()
+    }
+}

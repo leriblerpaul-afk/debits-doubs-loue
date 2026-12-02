@@ -18,3 +18,11 @@ class FormatTest {
         assertEquals("1,24 m", Format.heightWithUnit(1.2381))
     }
 }
+
+class PlaceNameTest {
+    @Test fun frenchPlaceNames() {
+        assertEquals("Champagne-sur-Loue", Format.placeName("CHAMPAGNE-SUR-LOUE"))
+        assertEquals("La Loye", Format.placeName("LA LOYE"))
+        assertEquals("Lavans-lès-Dole", Format.placeName("LAVANS-LÈS-DOLE"))
+    }
+}
