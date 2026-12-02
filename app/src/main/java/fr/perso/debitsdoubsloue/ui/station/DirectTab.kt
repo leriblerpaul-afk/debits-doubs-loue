@@ -135,9 +135,9 @@ fun DirectTab(vm: StationViewModel) {
             val max = s.points.maxBy { it.v }
             val last = s.points.last()
             SectionCard("Sur la période") {
-                KeyValue("Dernière valeur", "${fmt(last.v)} $unit · ${Time.dateTime(last.t)}")
-                KeyValue("Minimum", "${fmt(min.v)} $unit · ${Time.dateTime(min.t)}")
-                KeyValue("Maximum", "${fmt(max.v)} $unit · ${Time.dateTime(max.t)}")
+                KeyValue("Dernière valeur", "${fmt(last.v)} $unit · ${Time.shortDateTime(last.t)}")
+                KeyValue("Minimum", "${fmt(min.v)} $unit · ${Time.shortDateTime(min.t)}")
+                KeyValue("Maximum", "${fmt(max.v)} $unit · ${Time.shortDateTime(max.t)}")
                 KeyValue("Moyenne", "${fmt(s.points.map { it.v }.average())} $unit")
                 KeyValue("Nombre de mesures", "${s.points.size}")
             }

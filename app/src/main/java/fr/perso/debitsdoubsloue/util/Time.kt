@@ -21,6 +21,14 @@ object Time {
 
     fun dateTime(epochSec: Long): String = paris(epochSec).format(dateTimeFmt)
 
+    private val shortDateTimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM HH:mm", fr)
+
+    /** « 02/12 10:00 » si l'année est l'année en cours, sinon date complète. */
+    fun shortDateTime(epochSec: Long): String {
+        val z = paris(epochSec)
+        return if (z.year == LocalDate.now(PARIS).year) z.format(shortDateTimeFmt) else z.format(dateTimeFmt)
+    }
+
     /** « il y a 12 min », « il y a 2 h 05 », « hier à 14:30 », « le 28/11 à 14:30 ». */
     fun relative(epochSec: Long, nowSec: Long = Instant.now().epochSecond): String {
         val d = nowSec - epochSec

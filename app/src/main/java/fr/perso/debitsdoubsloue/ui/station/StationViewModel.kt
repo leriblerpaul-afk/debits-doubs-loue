@@ -215,9 +215,9 @@ class StationViewModel(application: Application, handle: SavedStateHandle) : And
             }
             val res = runCatching { repo.stats(station, force) }
             res.onSuccess { s ->
+                _snapshot.value = repo.snapshot(station)
                 _stats.update { it.copy(stats = s, loading = null) }
                 computeSituation(s)
-                _snapshot.value = repo.snapshot(station)
             }.onFailure {
                 _stats.update { it.copy(loading = null, error = "Calcul impossible : vérifiez la connexion puis réessayez.") }
             }

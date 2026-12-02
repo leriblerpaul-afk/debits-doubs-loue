@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onFirst
 import fr.perso.debitsdoubsloue.MainActivity
 import org.junit.Assume.assumeTrue
@@ -63,8 +65,10 @@ class AppScreenshotTest {
         waitText("Valeurs caractéristiques", 300_000)
         waitText("Ce débit est dépassé", 60_000)
         shot("03_stats")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Débits classés"))
+        repeat(2) { rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.2f) } }
         shot("03b_stats_suite")
+        repeat(3) { rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.2f) } }
+        shot("03c_stats_fin")
         rule.onAllNodesWithText("Historique").onFirst().performClick()
         waitText("Synthèse", 300_000)
         shot("04_historique")
