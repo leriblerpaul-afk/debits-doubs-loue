@@ -33,6 +33,11 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   - *Infos* : fiche, coordonnées, et saisie des **seuils sécheresse** (vigilance, alerte, alerte renforcée,
     crise) de l'arrêté cadre, tracés sur les graphiques ;
   - ajout de piézomètres par département, filtre commune/nappe, « en service uniquement ».
+- **Pluie** (onglet « Pluie ») : carte IGN du bassin du Doubs complet (Loue et affluents compris), radar observé
+  (6 h d'animation, cumuls tombés jusqu'à 72 h) et prévisions AROME-PI / AROME / ARPEGE (jusqu'à 4 jours),
+  intensité ou cumuls, valeur au toucher, vigilance Doubs/Jura. Nécessite une clé gratuite Météo-France
+  (Réglages › Météo-France) ; le radar passe par un relais GitHub Actions (`.github/workflows/radar.yml`, secret
+  `MF_API_KEY`). Données Météo-France, fond © IGN, contours Sandre (BD TOPAGE).
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.
