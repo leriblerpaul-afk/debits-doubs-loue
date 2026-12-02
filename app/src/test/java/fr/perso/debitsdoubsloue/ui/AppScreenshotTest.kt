@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onFirst
 import fr.perso.debitsdoubsloue.MainActivity
 import org.junit.Assume.assumeTrue
-import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +31,11 @@ class AppScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val outDir = System.getenv("SCREENSHOTS")
 
-    @Before fun guard() = assumeTrue("Captures désactivées (SCREENSHOTS non défini)", !outDir.isNullOrBlank())
+    companion object {
+        /** Ignoré (avant même le lancement de l'appli) si SCREENSHOTS n'est pas défini. */
+        @BeforeClass @JvmStatic fun guard() =
+            assumeTrue("Captures désactivées (SCREENSHOTS non défini)", !System.getenv("SCREENSHOTS").isNullOrBlank())
+    }
 
     private fun shot(name: String) {
         rule.waitForIdle()

@@ -17,7 +17,8 @@ class DebitsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Workers.schedule(this)
+        // Ne jamais empêcher l'appli de démarrer si la planification échoue.
+        runCatching { Workers.schedule(this) }
     }
 }
 
