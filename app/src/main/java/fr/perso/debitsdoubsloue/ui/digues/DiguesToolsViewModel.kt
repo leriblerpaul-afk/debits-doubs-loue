@@ -43,6 +43,9 @@ data class ToolsUi(
     // annulation d'un import
     val imports: List<fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord> = emptyList(),
     val confirmUndo: fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord? = null,
+    val snapDistance: Double = 30.0,
+    val importDistance: Double = 50.0,
+    val perf: Map<String, Double> = emptyMap(),
 )
 
 class DiguesToolsViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,9 +64,13 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(
                 demo = b.demo, demoExists = repo.demoExists(), refLists = lists.size, refValues = lists.sumOf { l -> l.second },
                 backups = repo.backups(), offline = offline, imports = imports,
+                snapDistance = repo.snapDistance, importDistance = repo.importDistance, perf = repo.perf.toMap(),
             )
         }
     }
+
+    fun setSnap(v: Double) { repo.snapDistance = v; _ui.update { it.copy(snapDistance = v) } }
+    fun setImportDistance(v: Double) { repo.importDistance = v; _ui.update { it.copy(importDistance = v) } }
 
     fun setAgent(v: String) { repo.agent = v; _ui.update { it.copy(agent = v) } }
 

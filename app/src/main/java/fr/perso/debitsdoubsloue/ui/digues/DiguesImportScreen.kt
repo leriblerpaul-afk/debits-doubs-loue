@@ -87,6 +87,19 @@ fun DiguesImportScreen(onBack: () -> Unit, vm: DiguesToolsViewModel = viewModel(
                 Row(Modifier.fillMaxWidth()) {
                     Target.entries.forEach { t -> FilterChip(selected = m.target == t, onClick = { vm.setTarget(t) }, label = { Text(t.label.substringBefore(' ').removeSuffix("s")) }, modifier = Modifier.padding(end = 4.dp)) }
                 }
+                if (m.target == Target.DESORDRE) {
+                    Text(
+                        "Correspondance automatique d'après les noms de colonnes. Les colonnes « …_libelle » (relecture QGIS) sont ignorées ; " +
+                            "les autres colonnes non prévues sont gardées dans la description (« clé : valeur »). Codes SIRS vérifiés : une valeur inconnue est laissée vide et signalée.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    fr.perso.debitsdoubsloue.digues.io.DesordreImport.fieldNames.forEach { k ->
+                        FieldPicker(fr.perso.debitsdoubsloue.digues.io.DesordreImport.fieldLabels[k] ?: k, l.fields, m.fields[k]) { vm.setMapping(m.copy(fields = m.fields + (k to it))) }
+                    }
+                    Text("Rattachement : tronçon indiqué, sinon le plus proche à moins de ${ui.importDistance.toInt()} m (réglable dans les réglages Digues).", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = vm::runImport, enabled = ui.busy == null) { Text("Importer ${l.features.size} désordres") }
+                    return@DSection
+                }
                 FieldPicker("Nom (libellé)", l.fields, m.libelle) { vm.setMapping(m.copy(libelle = it)) }
                 FieldPicker("Identifiant d'origine", l.fields, m.code) { vm.setMapping(m.copy(code = it)) }
                 if (m.target != Target.SYSTEME) {

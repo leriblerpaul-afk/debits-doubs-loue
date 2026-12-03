@@ -14,6 +14,7 @@ enum class Target(val table: String, val label: String) {
     DIGUE("digue", "Digues"),
     TRONCON("troncon", "Tronçons de gestion"),
     BORNE("borne", "Bornes"),
+    DESORDRE("desordre", "Désordres"),
 }
 
 /**
@@ -28,6 +29,8 @@ data class Mapping(
     val parent: String? = null,
     val pr: String? = null,
     val commentaire: String? = null,
+    /** Désordres : champ du modèle → colonne du fichier (correspondance automatique par nom). */
+    val fields: Map<String, String?> = emptyMap(),
 )
 
 /** Résultat d'un import. [warnings] : messages distincts (les 30 premiers), [warningCount] : nombre total d'alertes. */
@@ -56,6 +59,7 @@ object Importer {
     fun suggestTarget(layer: SourceLayer): Target {
         val n = norm(layer.name)
         return when {
+            "desordre" in n -> Target.DESORDRE
             layer.isPoint -> Target.BORNE
             "syst" in n -> Target.SYSTEME
             layer.isPolygon -> Target.SYSTEME
@@ -64,10 +68,11 @@ object Importer {
         }
     }
 
-    private fun norm(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace(Regex("[^a-z0-9]"), "")
+    internal fun norm(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace(Regex("[^a-z0-9]"), "")
 
     /** Propose une correspondance d'après les noms de champs courants. */
     fun guess(layer: SourceLayer, target: Target): Mapping {
+        if (target == Target.DESORDRE) return Mapping(target, fields = DesordreImport.guess(layer.fields))
         fun find(vararg keys: String) = layer.fields.firstOrNull { f -> keys.any { k -> norm(f) == k } }
             ?: layer.fields.firstOrNull { f -> keys.any { k -> norm(f).contains(k) } }
         val parentKeys = when (target) {
@@ -75,6 +80,7 @@ object Importer {
             Target.DIGUE -> arrayOf("systeme", "se", "systemeendiguement", "systemeid")
             Target.TRONCON -> arrayOf("digue", "digueid", "nomdigue")
             Target.BORNE -> arrayOf("troncon", "tronconid", "lineaire", "linearid")
+            Target.DESORDRE -> emptyArray()
         }
         return Mapping(
             target,
@@ -97,7 +103,8 @@ object Importer {
         return m
     }
 
-    fun run(db: TerrainDb, source: SourceLayer, map: Mapping): ImportResult {
+    fun run(db: TerrainDb, source: SourceLayer, map: Mapping, maxDist: Double = 50.0): ImportResult {
+        if (map.target == Target.DESORDRE) return DesordreImport.run(db, source, map, maxDist)
         val layer = source.toL93()
         val warnings = ArrayList<String>()
         var warningCount = 0
@@ -108,6 +115,7 @@ object Importer {
             Target.DIGUE -> index(db, "systeme_endiguement")
             Target.TRONCON -> index(db, "digue")
             Target.BORNE -> index(db, "troncon")
+            Target.DESORDRE -> emptyMap()
         }
         var linked = 0
         // bornes sans tronçon : rattachement au tronçon le plus proche (≤ 50 m) et calcul du PR
@@ -160,7 +168,7 @@ object Importer {
                     }
                     values["troncon_id"] = tronconId; values["pr"] = pr; values["fictive"] = false
                 }
-                Target.SYSTEME -> Unit
+                Target.SYSTEME, Target.DESORDRE -> Unit
             }
             values to g
         }

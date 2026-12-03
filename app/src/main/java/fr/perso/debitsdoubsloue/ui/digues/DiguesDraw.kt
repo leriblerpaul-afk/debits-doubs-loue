@@ -107,9 +107,11 @@ fun DrawScope.drawDigues(p: Projector, scene: Scene, selected: MapFeature?, meas
     val r = (if (z < 14) 4.5f else 6.5f) * d
     each(DLayer.DESORDRE) { f ->
         val col = UrgenceColors.of(scene.urgence[f.uuid])
+        val closed = f.attrs["statut"] == "CLOS"
         if (f.kind == 0) {
             val o = Offset(fp.x(f.parts[0][0]), fp.y(f.parts[0][1]))
-            drawCircle(Color.Black, r + 1.3f * d, o); drawCircle(col, r, o)
+            if (f.attrs["a_verifier"] != null) drawCircle(Color(0xFFC62828), r + 4.5f * d, o, style = Stroke(2.2f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * d, 3 * d))))
+            drawCircle(Color.Black, r + 1.3f * d, o); drawCircle(if (closed) Color(0xFF9E9E9E) else col, r, o)
         } else f.parts.forEach { part ->
             drawPath(fp.path(part, f.kind == 2), Color.Black, style = Stroke(5f * d, cap = StrokeCap.Round))
             drawPath(fp.path(part, f.kind == 2), col, style = Stroke(3f * d, cap = StrokeCap.Round))
@@ -140,6 +142,38 @@ fun DrawScope.drawDigues(p: Projector, scene: Scene, selected: MapFeature?, meas
     selected?.let { f ->
         if (f.kind == 0) drawCircle(Charte.Turquoise, 11 * d, Offset(fp.x(f.parts[0][0]), fp.y(f.parts[0][1])), style = Stroke(3 * d))
         else f.parts.forEach { drawPath(fp.path(it, f.kind == 2), Charte.Turquoise, style = Stroke(4 * d, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    }
+}
+
+/** Saisie en cours : point ou ligne en préparation, tracé du linéaire, position GPS, projection sur le tronçon. */
+fun DrawScope.drawTerrain(p: Projector, draft: fr.perso.debitsdoubsloue.digues.geo.Geom?, snap: Pair<Double, Double>?, line: List<Double>, gps: Triple<Double, Double, Double?>?) {
+    val d = density
+    fun scr(x: Double, y: Double): Offset { val ll = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(x, y); return p.toScreen(ll[0], ll[1]) }
+    gps?.let { (lon, lat, acc) ->
+        val o = p.toScreen(lon, lat)
+        acc?.let { a ->
+            val mPerPx = 156543.03392 * kotlin.math.cos(Math.toRadians(lat)) / 2.0.pow(p.zoom)
+            drawCircle(Color(0x332196F3), (a / mPerPx).toFloat().coerceAtMost(size.maxDimension), o)
+        }
+        drawCircle(Color.White, 8f * d, o); drawCircle(Color(0xFF1E88E5), 6f * d, o)
+    }
+    if (line.size >= 4) {
+        val path = Path(); var i = 0
+        while (i < line.size) { val o = scr(line[i], line[i + 1]); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y); i += 2 }
+        drawPath(path, Charte.Turquoise, style = Stroke(5f * d, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12 * d, 6 * d))))
+    }
+    when (draft) {
+        is fr.perso.debitsdoubsloue.digues.geo.Geom.Point -> {
+            val o = scr(draft.x, draft.y)
+            snap?.let { (sx, sy) -> val s = scr(sx, sy); drawLine(Charte.Turquoise, o, s, 2f * d); drawCircle(Charte.Turquoise, 4f * d, s) }
+            drawCircle(Color.Black, 12f * d, o); drawCircle(Charte.Turquoise, 10f * d, o); drawCircle(Color.Black, 3f * d, o)
+        }
+        is fr.perso.debitsdoubsloue.digues.geo.Geom.Line -> {
+            val path = Path(); var i = 0
+            while (i < draft.xy.size) { val o = scr(draft.xy[i], draft.xy[i + 1]); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y); i += 2 }
+            drawPath(path, Color.Black, style = Stroke(8f * d, cap = StrokeCap.Round)); drawPath(path, Charte.Turquoise, style = Stroke(5f * d, cap = StrokeCap.Round))
+        }
+        else -> Unit
     }
 }
 

@@ -32,7 +32,8 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
     companion object {
         private const val APPLICATION_ID = 0x47504B47 // « GPKG »
         private const val USER_VERSION = 10300
-        const val SCHEMA_VERSION = 1
+        /** 1 : v2.0 ; 2 : v2.1 (a_verifier, détail du journal). */
+        const val SCHEMA_VERSION = 2
 
         private val L93_WKT = """PROJCS["RGF93 v1 / Lambert-93",GEOGCS["RGF93 v1",DATUM["Reseau_Geodesique_Francais_1993_v1",SPHEROID["GRS 1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4171"]],PROJECTION["Lambert_Conformal_Conic_2SP"],PARAMETER["latitude_of_origin",46.5],PARAMETER["central_meridian",3],PARAMETER["standard_parallel_1",49],PARAMETER["standard_parallel_2",44],PARAMETER["false_easting",700000],PARAMETER["false_northing",6600000],UNIT["metre",1],AXIS["Easting",EAST],AXIS["Northing",NORTH],AUTHORITY["EPSG","2154"]]"""
         private val WGS84_WKT = """GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4326"]]"""
@@ -43,9 +44,24 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
             val fresh = !file.exists()
             val db = SQLiteDatabase.openOrCreateDatabase(file, null)
             val t = TerrainDb(file, db, deviceId)
-            if (fresh || !t.hasTable("gpkg_contents")) t.create(refsJson())
+            if (fresh || !t.hasTable("gpkg_contents")) t.create(refsJson()) else t.migrate()
             return t
         }
+    }
+
+    /** Mise à niveau d'une base existante : ajoute les colonnes manquantes (rien n'est supprimé). */
+    private fun migrate() {
+        val v = db.rawQuery("SELECT valeur FROM app_meta WHERE cle='schema_version'", null).use { if (it.moveToFirst()) it.getString(0).toIntOrNull() ?: 1 else 1 }
+        if (v >= SCHEMA_VERSION) return
+        db.beginTransaction()
+        try {
+            for (t in Schema.business + Schema.journal) {
+                val have = db.rawQuery("PRAGMA table_info(${t.name})", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(1)) } }
+                t.cols.filter { it.name !in have }.forEach { c -> db.execSQL("ALTER TABLE ${t.name} ADD COLUMN ${c.name} ${sqlType(c.type)}") }
+            }
+            db.execSQL("INSERT OR REPLACE INTO app_meta VALUES ('schema_version', '$SCHEMA_VERSION')")
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     fun hasTable(name: String): Boolean =
@@ -194,11 +210,31 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
     // ------------------------------------------------------------------ écritures
 
     private fun now() = Instant.now().toString()
-    private fun log(table: String, uuid: String, op: String, at: String) {
+    private fun log(table: String, uuid: String, op: String, at: String, detail: String? = null) {
         db.execSQL(
-            "INSERT INTO journal (table_nom, objet_uuid, operation, horodatage, appareil_id, cree_par) VALUES (?,?,?,?,?,?)",
-            arrayOf<Any?>(table, uuid, op, at, deviceId, user),
+            "INSERT INTO journal (table_nom, objet_uuid, operation, horodatage, appareil_id, cree_par, detail) VALUES (?,?,?,?,?,?,?)",
+            arrayOf<Any?>(table, uuid, op, at, deviceId, user, detail),
         )
+    }
+
+    /** Ligne d'historique d'un objet. */
+    data class HistoryLine(val at: String, val operation: String, val by: String, val device: String, val detail: String?)
+
+    fun history(table: String, uuid: String): List<HistoryLine> =
+        db.rawQuery(
+            "SELECT horodatage, operation, cree_par, appareil_id, detail FROM journal WHERE table_nom=? AND objet_uuid=? ORDER BY fid DESC",
+            arrayOf(table, uuid),
+        ).use { c -> buildList { while (c.moveToNext()) add(HistoryLine(c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4))) } }
+
+    private fun show(v: Any?): String = when (v) { null -> "∅"; is Double -> "%.2f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.'); else -> v.toString() }
+
+    /** Texte court d'une géométrie pour le journal (position d'origine d'un objet déplacé). */
+    private fun geomText(b: ByteArray?): String? = b?.let { runCatching { GpkgGeom.decode(it) }.getOrNull() }?.let { g ->
+        when (g) {
+            is Geom.Point -> "POINT(%.2f %.2f)".format(java.util.Locale.ROOT, g.x, g.y)
+            is Geom.Line -> "LINESTRING(%.2f %.2f … %.2f %.2f)".format(java.util.Locale.ROOT, g.xy[0], g.xy[1], g.xy[g.xy.size - 2], g.xy[g.xy.size - 1])
+            else -> g.typeName
+        }
     }
 
     private fun ContentValues.putAny(k: String, v: Any?) = when (v) {
@@ -229,7 +265,11 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
         return uuid
     }
 
-    fun update(table: String, uuid: String, values: Map<String, Any?>, geom: Geom? = null) {
+    /**
+     * Modifie un objet. Le journal garde le détail « champ : ancienne → nouvelle valeur » et,
+     * pour un déplacement, la position d'origine.
+     */
+    fun update(table: String, uuid: String, values: Map<String, Any?>, geom: Geom? = null, operation: String = "modification") {
         val at = now()
         val cv = ContentValues()
         values.forEach { (k, v) -> cv.putAny(k, v) }
@@ -237,14 +277,44 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
         if (geom != null) cv.put(Schema.GEOM, GpkgGeom.encode(geom, Schema.SRS))
         db.beginTransaction()
         try {
+            val keys = values.keys.toList()
+            val detail = ArrayList<String>()
+            val hasGeom = table in geomTables
+            db.rawQuery(
+                "SELECT ${(keys + if (hasGeom) listOf(Schema.GEOM) else emptyList()).ifEmpty { listOf("fid") }.joinToString(",")} FROM $table WHERE uuid=?",
+                arrayOf(uuid),
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    keys.forEachIndexed { i, k ->
+                        val old: Any? = when (c.getType(i)) {
+                            android.database.Cursor.FIELD_TYPE_NULL -> null
+                            android.database.Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
+                            android.database.Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
+                            android.database.Cursor.FIELD_TYPE_BLOB -> "(binaire)"
+                            else -> c.getString(i)
+                        }
+                        val new = values[k]
+                        val same = old?.toString() == new?.toString() || (old is Number && new is Number && old.toDouble() == new.toDouble()) ||
+                            (old is Long && new is Boolean && (old == 1L) == new)
+                        if (!same) detail += "$k : ${show(old)} → ${show(new)}"
+                    }
+                    if (geom != null && hasGeom) geomText(if (c.isNull(keys.size)) null else c.getBlob(keys.size))?.let { detail += "position d'origine : $it" }
+                }
+            }
             db.update(table, cv, "uuid=?", arrayOf(uuid))
-            log(table, uuid, "modification", at)
+            log(table, uuid, operation, at, detail.joinToString(" ; ").ifEmpty { null })
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
 
+    /** Exécute [block] dans une seule transaction (plusieurs écritures liées : désordre + observation + photo…). */
+    fun <T> tx(block: () -> T): T {
+        db.beginTransaction()
+        try { return block().also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
+    }
+
     /** Suppression logique (l'objet reste dans la base, marqué supprimé). */
-    fun softDelete(table: String, uuid: String) = update(table, uuid, mapOf("supprime" to 1))
+    fun softDelete(table: String, uuid: String, operation: String = "suppression") = update(table, uuid, mapOf("supprime" to 1), operation = operation)
 
     /**
      * Écriture en masse (import, jeu de test) dans une seule transaction. Les objets sont journalisés
@@ -284,7 +354,8 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
         db.rawQuery("SELECT objet_uuid FROM journal WHERE objet_uuid LIKE 'import:%'", null).use { c -> while (c.moveToNext()) undone += c.getString(0) }
         val out = ArrayList<ImportRecord>()
         db.rawQuery(
-            "SELECT fid, table_nom, operation, horodatage, appareil_id FROM journal WHERE objet_uuid='*' AND operation LIKE 'import %' ORDER BY fid DESC",
+            // les observations importées avec des désordres s'annulent avec eux
+            "SELECT fid, table_nom, operation, horodatage, appareil_id FROM journal WHERE objet_uuid='*' AND operation LIKE 'import %' AND table_nom<>'observation' ORDER BY fid DESC",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -308,6 +379,11 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
         val device = db.rawQuery("SELECT appareil_id FROM journal WHERE fid=?", arrayOf("$journalId")).use { it.moveToFirst(); it.getString(0) }
         db.beginTransaction()
         try {
+            if (rec.table == "desordre") db.execSQL(
+                "UPDATE observation SET supprime=1, modifie_le=? WHERE supprime=0 AND desordre_id IN " +
+                    "(SELECT uuid FROM desordre WHERE cree_le=? AND appareil_id=? AND supprime=0)",
+                arrayOf<Any?>(at, rec.at, device),
+            )
             db.execSQL(
                 "UPDATE ${rec.table} SET supprime=1, modifie_le=? WHERE cree_le=? AND appareil_id=? AND supprime=0",
                 arrayOf<Any?>(at, rec.at, device),

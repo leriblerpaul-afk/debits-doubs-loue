@@ -92,6 +92,31 @@ fun DiguesSettingsScreen(onBack: () -> Unit, onImport: () -> Unit, vm: DiguesToo
                 OutlinedTextField(ui.agent, vm::setAgent, label = { Text("Nom ou initiales (enregistré avec chaque saisie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Note("Reste sur ce téléphone. Chaque objet garde aussi un identifiant anonyme de l'appareil, pour la future synchronisation.")
             }
+            DSection("Saisie sur le terrain") {
+                Text("Aimantation sur le tronçon le plus proche", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.0 to "Non", 15.0 to "15 m", 30.0 to "30 m", 50.0 to "50 m").forEach { (v, l) ->
+                        androidx.compose.material3.FilterChip(selected = ui.snapDistance == v, onClick = { vm.setSnap(v) }, label = { Text(l) })
+                    }
+                }
+                Note("Un point saisi à cette distance d'un tronçon y est rattaché : tronçon, PR, borne de référence et côté proposé sont calculés.")
+                Text("Rattachement à l'import des désordres", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(25.0, 50.0, 100.0).forEach { v -> androidx.compose.material3.FilterChip(selected = ui.importDistance == v, onClick = { vm.setImportDistance(v) }, label = { Text("${v.toInt()} m") }) }
+                }
+                if (ui.perf.isNotEmpty()) {
+                    Text("Réactivité mesurée sur ce téléphone (dernière fois)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                    val targets = mapOf("Bouton Point → formulaire" to 500.0, "Bouton Photo → appareil photo" to 1000.0, "Enregistrement d'un désordre" to 200.0)
+                    ui.perf.toSortedMap().forEach { (k, v) ->
+                        val t = targets[k]
+                        Row {
+                            Text(k, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Text("%.0f ms".format(v) + (t?.let { " / ${it.toInt()}" } ?: ""), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                color = if (t != null && v > t) Color(0xFFC62828) else Charte.Vert.copy(red = 0.35f))
+                        }
+                    }
+                }
+            }
             DSection("Base affichée") {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(selected = !ui.demo, onClick = { vm.setDemo(false) }, shape = SegmentedButtonDefaults.itemShape(0, 2), enabled = ui.busy == null) { Text("Données de travail") }

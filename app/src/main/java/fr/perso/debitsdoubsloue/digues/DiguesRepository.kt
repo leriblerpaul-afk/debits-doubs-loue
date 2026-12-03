@@ -27,7 +27,10 @@ import java.util.UUID
 import java.util.zip.ZipInputStream
 
 /** Base ouverte et son index de carte. */
-class OpenBase(val db: TerrainDb, val engine: LayerEngine, val demo: Boolean, val openMillis: Long)
+class OpenBase(val db: TerrainDb, val engine: LayerEngine, val demo: Boolean, val openMillis: Long) {
+    val editor = fr.perso.debitsdoubsloue.digues.terrain.TerrainEditor(db)
+    val photos = fr.perso.debitsdoubsloue.digues.terrain.PhotoStore(db.file.parentFile!!)
+}
 
 /**
  * Point d'entrée du module Digues & Terrain. Les données vivent dans `files/digues/` (exclu des
@@ -71,6 +74,25 @@ class DiguesRepository(private val context: Context) {
 
     init { offline.install() }
 
+    /** GPS et boussole (démarrés par l'écran Digues). */
+    val position by lazy { fr.perso.debitsdoubsloue.digues.terrain.PositionSource(context) }
+
+    /** Aimantation sur le tronçon le plus proche (m) ; 0 = désactivée. */
+    var snapDistance: Double
+        get() = sp.getFloat("snap", 30f).toDouble()
+        set(v) { sp.edit().putFloat("snap", v.toFloat()).apply(); _base.value?.editor?.snapDistance = v }
+    /** Distance maximale de rattachement à l'import (m). */
+    var importDistance: Double
+        get() = sp.getFloat("import_dist", 50f).toDouble()
+        set(v) { sp.edit().putFloat("import_dist", v.toFloat()).apply() }
+    /** Types de désordres utilisés récemment sur cet appareil (les plus récents d'abord). */
+    var recentTypes: List<String>
+        get() = sp.getString("recent_types", "")!!.split(',').filter { it.isNotBlank() }
+        set(v) { sp.edit().putString("recent_types", v.take(8).joinToString(",")).apply() }
+
+    /** Dernières mesures de réactivité (ms) : bouton → formulaire, bouton → appareil photo, enregistrement. */
+    val perf = java.util.concurrent.ConcurrentHashMap<String, Double>()
+
     private fun refsJson() = context.assets.open("sirs_refs.json").bufferedReader().use { it.readText() }
 
     /** Ouvre la base courante (travail ou démo) et construit l'index spatial. */
@@ -82,7 +104,10 @@ class DiguesRepository(private val context: Context) {
         val db = TerrainDb.open(if (demoMode) demoFile else workFile, deviceId, ::refsJson)
         db.user = agent
         val engine = LayerEngine(db).also { it.rebuild() }
-        OpenBase(db, engine, demoMode, (System.nanoTime() - t0) / 1_000_000).also { _base.value = it }
+        OpenBase(db, engine, demoMode, (System.nanoTime() - t0) / 1_000_000).also {
+            it.editor.snapDistance = snapDistance
+            _base.value = it
+        }
     }
 
     suspend fun setDemo(on: Boolean): OpenBase = mutex.withLock {
@@ -142,7 +167,7 @@ class DiguesRepository(private val context: Context) {
     suspend fun import(layer: SourceLayer, mapping: Mapping): ImportResult = mutex.withLock {
         withContext(Dispatchers.IO) {
             val b = openLocked()
-            Importer.run(b.db, layer, mapping).also { b.engine.rebuild() }
+            Importer.run(b.db, layer, mapping, importDistance).also { b.engine.rebuild(); b.editor.invalidate() }
         }
     }.also { r -> notifyChanged(r.extent) }
 
@@ -153,9 +178,35 @@ class DiguesRepository(private val context: Context) {
     suspend fun undoImport(journalId: Long): Int = mutex.withLock {
         withContext(Dispatchers.IO) {
             val b = openLocked()
-            b.db.undoImport(journalId).also { if (it > 0) b.engine.rebuild() }
+            b.db.undoImport(journalId).also { if (it > 0) { b.engine.rebuild(); b.editor.invalidate() } }
         }
     }.also { if (it > 0) notifyChanged() }
+
+    // ------------------------------------------------------------------ saisie et modification sur le terrain
+
+    /**
+     * Écriture de terrain : exécutée hors du thread principal, puis la carte est mise à jour
+     * objet par objet (sans reconstruire l'index) et l'écran est prévenu.
+     */
+    suspend fun <T> edit(touch: List<Pair<DLayer, String>> = emptyList(), block: (OpenBase) -> T): T {
+        val (r, b) = mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val b = openLocked()
+                val r = block(b)
+                touch.forEach { (l, u) -> b.engine.touch(l, u) }
+                if (b.engine.pending() > 500) b.engine.rebuild()
+                r to b
+            }
+        }
+        notifyChanged()
+        return r
+    }
+
+    /** Lecture hors du thread principal. */
+    suspend fun <T> read(block: (OpenBase) -> T): T = withContext(Dispatchers.IO) { block(open()) }
+
+    /** Copie une photo brute dans le dossier de la base (redimensionnée) ; renvoie son chemin relatif. */
+    suspend fun storePhoto(raw: File): String = withContext(Dispatchers.IO) { open().photos.importJpeg(raw).also { raw.delete() } }
 
     // ------------------------------------------------------------------ sauvegardes et export
 

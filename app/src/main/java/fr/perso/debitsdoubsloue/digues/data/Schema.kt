@@ -95,6 +95,7 @@ object Schema {
             Col("cote", "TEXT", "RefCote", "Côté"), Col("position", "TEXT", "RefPosition", "Position"),
             Col("source", "TEXT", "RefSource", "Source"), Col("lieu_dit", "TEXT", label = "Lieu-dit"),
             Col("description", "TEXT", label = "Description"), Col("statut", "TEXT", "LocalStatutDesordre", "Statut"),
+            Col("a_verifier", "TEXT", label = "À vérifier"),
         ),
     )
     val observation = TableDef(
@@ -127,6 +128,7 @@ object Schema {
             Col("cote", "TEXT", "RefCote", "Côté"), Col("position", "TEXT", "RefPosition", "Position"),
             Col("libelle", "TEXT", label = "Libellé"), Col("description", "TEXT", label = "Description"),
             Col("largeur", "REAL", label = "Largeur (m)"), Col("diametre", "REAL", label = "Diamètre (m)"),
+            Col("a_verifier", "TEXT", label = "À vérifier"),
         ),
     )
     val document = TableDef(
@@ -172,6 +174,7 @@ object Schema {
         listOf(
             Col("table_nom", "TEXT"), Col("objet_uuid", "TEXT"), Col("operation", "TEXT"),
             Col("horodatage", "DATETIME"), Col("appareil_id", "TEXT"), Col("cree_par", "TEXT"),
+            Col("detail", "TEXT"),
         ),
         dated = false,
     )

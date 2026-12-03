@@ -213,6 +213,7 @@ fun TileMap(
     base: BaseLayer,
     modifier: Modifier = Modifier,
     onTap: (Double, Double) -> Unit = { _, _ -> },
+    onLongPress: ((Double, Double) -> Unit)? = null,
     overlay: DrawScope.(Projector) -> Unit = {},
     attribution: String = "© IGN",
     content: @Composable BoxScope.() -> Unit = {},
@@ -252,7 +253,9 @@ fun TileMap(
                     }
                 }
                 .pointerInput(state) {
-                    detectTapGestures { off -> val (lo, la) = state.projector().toLonLat(off); onTap(lo, la) }
+                    detectTapGestures(
+                        onLongPress = onLongPress?.let { lp -> { off: Offset -> val (lo, la) = state.projector().toLonLat(off); lp(lo, la) } },
+                    ) { off -> val (lo, la) = state.projector().toLonLat(off); onTap(lo, la) }
                 },
         ) {
             @Suppress("UNUSED_EXPRESSION") tick

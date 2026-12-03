@@ -45,6 +45,9 @@ data class DiguesUi(
     val openMillis: Long = 0,
     /** Demande de cadrage de la carte : (numéro, ouest/sud/est/nord). Le numéro change à chaque demande. */
     val fit: Pair<Int, DoubleArray>? = null,
+    /** Filtres des désordres : afficher les clos ; seulement ceux « À vérifier ». */
+    val showClosed: Boolean = false,
+    val onlyVerify: Boolean = false,
 ) {
     val empty get() = !loading && counts.values.sum() == 0
 }
@@ -109,7 +112,11 @@ class DiguesViewModel(application: Application) : AndroidViewModel(application) 
             val b = repo.base.value ?: return@launch
             // marge d'un demi-écran : petits déplacements sans recalcul visible
             val mx = (v[2] - v[0]) / 2; val my = (v[3] - v[1]) / 2
-            val sc = withContext(Dispatchers.IO) { b.engine.scene(v[0] - mx, v[1] - my, v[2] + mx, v[3] + my, v[4], _ui.value.visible) }
+            val u = _ui.value
+            val filter: (MapFeature) -> Boolean = { f ->
+                f.layer != DLayer.DESORDRE || ((u.showClosed || f.attrs["statut"] != "CLOS") && (!u.onlyVerify || f.attrs["a_verifier"] != null))
+            }
+            val sc = withContext(Dispatchers.IO) { b.engine.scene(v[0] - mx, v[1] - my, v[2] + mx, v[3] + my, v[4], u.visible, filter = filter) }
             _ui.update { it.copy(scene = sc) }
         }
     }
@@ -119,6 +126,12 @@ class DiguesViewModel(application: Application) : AndroidViewModel(application) 
         getApplication<Application>().getSharedPreferences("digues", 0).edit().putStringSet("visible", _ui.value.visible.map { it.name }.toSet()).apply()
         refreshScene(0)
     }
+
+    fun setShowClosed(on: Boolean) { _ui.update { it.copy(showClosed = on) }; refreshScene(0) }
+    fun setOnlyVerify(on: Boolean) { _ui.update { it.copy(onlyVerify = on) }; refreshScene(0) }
+
+    /** Mise en évidence seule (la fiche détaillée des désordres est gérée par TerrainViewModel). */
+    fun highlight(f: MapFeature?) = _ui.update { it.copy(selected = f, fiche = null) }
 
     fun setBase(b: BaseLayer) {
         _ui.update { it.copy(base = b) }

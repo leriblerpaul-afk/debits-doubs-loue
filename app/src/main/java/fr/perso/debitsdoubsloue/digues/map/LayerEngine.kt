@@ -15,7 +15,7 @@ enum class DLayer(val table: String, val label: String, val one: String, val min
     DIGUE("digue", "Digues", "Digue", 9.0, listOf("libelle")),
     TRONCON("troncon", "Tronçons", "Tronçon de gestion", 9.0, listOf("libelle")),
     BORNE("borne", "Bornes", "Borne", 14.0, listOf("libelle", "pr")),
-    DESORDRE("desordre", "Désordres", "Désordre", 12.0, listOf("statut", "type")),
+    DESORDRE("desordre", "Désordres", "Désordre", 12.0, listOf("statut", "type", "a_verifier")),
     PHOTO("photo", "Photos", "Photo", 16.0, listOf("azimut")),
 }
 
@@ -45,6 +45,10 @@ class LayerEngine(private val db: TerrainDb) {
     private class Idx(val tree: RTree, val size: Int)
     private val indexes = HashMap<DLayer, Idx>()
     private val cache = HashMap<DLayer, LruCache<Long, MapFeature>>()
+    /** Objets créés ou déplacés depuis la construction de l'index (cherchés en plus du R-tree). */
+    private val extra = HashMap<DLayer, HashMap<Long, BBox>>()
+    /** Objets supprimés depuis la construction de l'index. */
+    private val hidden = HashMap<DLayer, HashSet<Long>>()
     @Volatile var urgence: Map<String, String> = emptyMap(); private set
     var buildMillis = 0L; private set
 
@@ -52,7 +56,7 @@ class LayerEngine(private val db: TerrainDb) {
     fun rebuild() {
         val t0 = System.nanoTime()
         synchronized(this) {
-            indexes.clear(); cache.clear()
+            indexes.clear(); cache.clear(); extra.clear(); hidden.clear()
             DLayer.entries.forEach { l ->
                 val (ids, boxes) = db.bboxes(l.table)
                 indexes[l] = Idx(RTree.build(ids, boxes), ids.size)
@@ -73,7 +77,28 @@ class LayerEngine(private val db: TerrainDb) {
         urgence = m
     }
 
-    fun count(l: DLayer) = synchronized(this) { indexes[l]?.size ?: 0 }
+    fun count(l: DLayer) = synchronized(this) { (indexes[l]?.size ?: 0) + (extra[l]?.size ?: 0) - (hidden[l]?.size ?: 0) }
+
+    /**
+     * Mise à jour immédiate d'un objet créé, modifié ou déplacé (sans reconstruire l'index : < 1 ms).
+     * Supprimé (supprime=1) → masqué.
+     */
+    fun touch(l: DLayer, uuid: String) {
+        val row = db.db.rawQuery("SELECT fid, supprime, substr(geom, 1, 40) FROM ${l.table} WHERE uuid=?", arrayOf(uuid)).use { c ->
+            if (c.moveToFirst()) Triple(c.getLong(0), c.getInt(1) == 1, if (c.isNull(2)) null else c.getBlob(2)) else null
+        } ?: return
+        val (fid, deleted, head) = row
+        val box = head?.let { fr.perso.debitsdoubsloue.digues.geo.GpkgGeom.bbox(it) }
+        synchronized(this) {
+            cache[l]?.remove(fid)
+            if (deleted || box == null) { extra[l]?.remove(fid); hidden.getOrPut(l) { HashSet() } += fid }
+            else { hidden[l]?.remove(fid); extra.getOrPut(l) { HashMap() }[fid] = box }
+        }
+        if (l == DLayer.DESORDRE) refreshUrgence()
+    }
+
+    /** Nombre d'objets ajoutés depuis la dernière construction (au-delà d'un seuil, reconstruire). */
+    fun pending() = synchronized(this) { extra.values.sumOf { it.size } }
 
     /** Emprise Lambert-93 couvrant une emprise géographique (ouest, sud, est, nord). */
     fun l93Box(w: Double, s: Double, e: Double, n: Double): BBox {
@@ -83,7 +108,10 @@ class LayerEngine(private val db: TerrainDb) {
     }
 
     /** Objets visibles des couches demandées, en respectant les seuils de zoom. */
-    fun scene(w: Double, s: Double, e: Double, n: Double, zoom: Double, visible: Set<DLayer>, maxPerLayer: Int = 8000): Scene {
+    fun scene(
+        w: Double, s: Double, e: Double, n: Double, zoom: Double, visible: Set<DLayer>, maxPerLayer: Int = 8000,
+        filter: (MapFeature) -> Boolean = { true },
+    ): Scene {
         val t0 = System.nanoTime()
         val box = l93Box(w, s, e, n)
         val out = LinkedHashMap<DLayer, List<MapFeature>>()
@@ -91,6 +119,10 @@ class LayerEngine(private val db: TerrainDb) {
             if (l !in visible || zoom < l.minZoom) continue
             val (idx, lru) = synchronized(this) { (indexes[l] ?: continue) to cache.getValue(l) }
             val ids = idx.tree.search(box)
+            synchronized(this) {
+                extra[l]?.forEach { (fid, b) -> if (b.intersects(box) && fid !in ids) ids += fid }
+                hidden[l]?.let { h -> if (h.isNotEmpty()) ids.removeAll(h) }
+            }
             if (ids.size > maxPerLayer) ids.subList(maxPerLayer, ids.size).clear()
             val list = ArrayList<MapFeature>(ids.size)
             val missing = ArrayList<Long>()
@@ -102,7 +134,7 @@ class LayerEngine(private val db: TerrainDb) {
                     lru.put(f.fid, mf); list += mf
                 }
             }
-            out[l] = list
+            out[l] = list.filter(filter)
         }
         return Scene(zoom, out, urgence, (System.nanoTime() - t0) / 1_000_000)
     }

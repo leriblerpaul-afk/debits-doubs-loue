@@ -81,7 +81,8 @@ object Generator {
         timed("troncons") {
             db.insertMany("troncon", troncons.map { t ->
                 mapOf<String, Any?>("uuid" to t.uuid, "libelle" to t.label, "digue_id" to digues.first { t.label.startsWith(it.second.removePrefix("Digue ")) }.first,
-                    "type_troncon" to "1", "typologie" to "1", "longueur" to LinearRef.length(t.xy)) to Geom.Line(t.xy) as Geom?
+                    "type_troncon" to "1", "typologie" to "1", "longueur" to LinearRef.length(t.xy),
+                    "rive" to if (t.label.startsWith("RG")) "1" else "2", "code_externe" to t.label.replace(" ", "-")) to Geom.Line(t.xy) as Geom?
             }.asSequence(), "jeu de test")
         }
         val bornes = ArrayList<Triple<String, Pair<T, Double>, Geom.Point>>()

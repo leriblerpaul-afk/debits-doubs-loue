@@ -281,6 +281,9 @@ class AppScreenshotTest {
 
     @Test fun digues() {
         waitText("Digues")
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(
+            android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.CAMERA,
+        )
         kotlinx.coroutines.runBlocking {
             val app = rule.activity.application as fr.perso.debitsdoubsloue.DebitsApp
             app.digues.generateDemo { }
@@ -309,6 +312,65 @@ class AppScreenshotTest {
         waitText("Urgence des désordres")
         shot("54_digues_couches")
         rule.onAllNodesWithContentDescription("Couches").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("Fermer la fiche").fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let {
+            rule.onAllNodesWithContentDescription("Fermer la fiche").onFirst().performClick()
+        }
+        // ---- saisie d'un désordre au GPS (position fictive, 6 m côté rivière de la digue RG)
+        val app = rule.activity.application as fr.perso.debitsdoubsloue.DebitsApp
+        val gen = fr.perso.debitsdoubsloue.digues.bench.Generator
+        val p = gen.river(9750.0); val q = gen.river(9751.0)
+        val dx = q[0] - p[0]; val dy = q[1] - p[1]; val l = kotlin.math.hypot(dx, dy)
+        val gx = p[0] - dy / l * 174; val gy = p[1] + dx / l * 174
+        val ll = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(gx, gy)
+        app.digues.position.set(fr.perso.debitsdoubsloue.digues.terrain.Fix(ll[0], ll[1], 4.0, System.currentTimeMillis()))
+        Thread.sleep(500); rule.waitForIdle()
+        rule.onAllNodesWithText("Point").onLast().performClick()
+        waitText("Nouveau désordre")
+        Thread.sleep(1000)
+        shot("60_saisie_formulaire")
+        rule.onAllNodesWithText("Structure").onFirst().performClick()
+        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("point bas")
+        waitText("Point bas")
+        rule.onAllNodesWithText("Point bas").onLast().performClick()
+        rule.onAllNodesWithText("Crête").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("Urgence 2").onFirst().performScrollTo().performClick()
+        // origine laissée vide : le désordre apparaîtra dans « À compléter »
+        rule.waitForIdle()
+        shot("61_saisie_rempli")
+        rule.onAllNodesWithText("Enregistrer").onLast().performClick()
+        rule.waitUntil(20_000) {
+            rule.onAllNodesWithText("Désordre enregistré").fetchSemanticsNodes().isNotEmpty() ||
+                rule.onAllNodesWithText("Doublon probable", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (rule.onAllNodesWithText("Doublon probable", substring = true).fetchSemanticsNodes().isNotEmpty()) {
+            shot("62_saisie_doublon")
+            rule.onAllNodesWithText("Non, nouveau désordre").onFirst().performClick()
+            waitText("Désordre enregistré", 20_000)
+        }
+        Thread.sleep(800); rule.waitForIdle()
+        shot("63_saisie_enregistre")
+        rule.onAllNodesWithText("À compléter").onFirst().performClick()
+        waitText("Manque", 30_000)
+        shot("64_a_completer")
+        rule.onAllNodesWithText("Manque", substring = true).onFirst().performClick()
+        waitText("+ Observation", 30_000)
+        Thread.sleep(1500); rule.waitForIdle()
+        shot("65_fiche_desordre")
+        rule.onAllNodesWithText("+ Observation").onFirst().performClick()
+        waitText("Nouvelle observation")
+        rule.onAllNodesWithContentDescription("Urgence 3").onFirst().performClick()
+        rule.onAllNodesWithText("Aggravé").onFirst().performClick()
+        shot("66_nouvelle_observation")
+        rule.onAllNodesWithText("Enregistrer").onLast().performClick()
+        waitText("Observations (2)", 30_000)
+        Thread.sleep(500); rule.waitForIdle()
+        shot("67_frise_observations")
+        rule.onAllNodesWithText("Historique").onFirst().performClick()
+        waitText("nouvelle observation", 30_000)
+        rule.onAllNodesWithText("Historique").onLast().performScrollTo()
+        shot("68_historique")
+        rule.onAllNodesWithContentDescription("Fermer la fiche").onFirst().performClick()
+        rule.waitForIdle()
         rule.onAllNodesWithContentDescription("Réglages Digues").onFirst().performClick()
         waitText("Base affichée")
         shot("55_digues_reglages")

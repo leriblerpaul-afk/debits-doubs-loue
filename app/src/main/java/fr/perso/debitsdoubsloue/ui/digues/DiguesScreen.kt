@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Layers
@@ -55,6 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -69,8 +76,34 @@ import fr.perso.debitsdoubsloue.ui.theme.Charte
 private val panel = Color.White.copy(alpha = 0.94f)
 
 @Composable
-fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewModel = viewModel()) {
+fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewModel = viewModel(), terrain: TerrainViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val tui by terrain.ui.collectAsStateWithLifecycle()
+    val lists by terrain.lists.collectAsStateWithLifecycle()
+    val fix by terrain.fix.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun granted(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(ctx, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var hasLoc by remember { mutableStateOf(granted(android.Manifest.permission.ACCESS_FINE_LOCATION)) }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val perms = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        hasLoc = granted(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (r.values.any { it }) pending?.invoke()
+        pending = null
+    }
+    /** Lance [action] après avoir demandé les autorisations manquantes (position, et appareil photo si besoin). */
+    fun withPerms(camera: Boolean, action: () -> Unit) {
+        val need = buildList {
+            if (!granted(android.Manifest.permission.ACCESS_FINE_LOCATION)) { add(android.Manifest.permission.ACCESS_FINE_LOCATION); add(android.Manifest.permission.ACCESS_COARSE_LOCATION) }
+            if (camera && !granted(android.Manifest.permission.CAMERA)) add(android.Manifest.permission.CAMERA)
+        }
+        if (need.isEmpty()) action() else { pending = action; perms.launch(need.toTypedArray()) }
+    }
+    // GPS et boussole actifs tant que l'onglet est affiché
+    androidx.compose.runtime.DisposableEffect(hasLoc) {
+        if (hasLoc) terrain.repo.position.start()
+        onDispose { if (hasLoc) terrain.repo.position.stop() }
+    }
+    LaunchedEffect(fix) { terrain.onFix(fix) }
     val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
     val dark = isSystemInDarkTheme()
@@ -88,6 +121,7 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
             val (w, n) = p.toLonLat(androidx.compose.ui.geometry.Offset(0f, 0f))
             val (e, s) = p.toLonLat(androidx.compose.ui.geometry.Offset(map.size.width.toFloat(), map.size.height.toFloat()))
             vm.onCamera(w, s, e, n, map.zoom)
+            terrain.center = doubleArrayOf(map.lon, map.lat)
         }
     }
     var showLayers by remember { mutableStateOf(false) }
@@ -101,13 +135,30 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
         modifier = Modifier.fillMaxSize(),
         attribution = "Fond © IGN" + if (ui.demo) " · données fictives" else "",
         onTap = { lon, lat ->
-            val p = map.projector()
-            val o = p.toScreen(lon, lat)
-            vm.select(hitTest(p, ui.scene, o.x, o.y, 22 * density))
-            showLayers = false
+            if (tui.mode == Mode.NONE) {
+                val p = map.projector()
+                val o = p.toScreen(lon, lat)
+                val f = hitTest(p, ui.scene, o.x, o.y, 22 * density)
+                if (f?.layer == DLayer.DESORDRE) { vm.highlight(f); terrain.openSheet(f.uuid) } else { terrain.closeSheet(); vm.select(f) }
+                showLayers = false
+            }
         },
-        overlay = { p -> drawDigues(p, ui.scene, ui.selected, measurer, dark && ui.base == BaseLayer.PHOTO) },
+        onLongPress = { lon, lat -> if (tui.mode == Mode.NONE || tui.mode == Mode.FORM) { terrain.closeSheet(); vm.select(null); withPerms(false) { terrain.longPress(lon, lat) } } },
+        overlay = { p ->
+            drawDigues(p, ui.scene, ui.selected, measurer, dark && ui.base == BaseLayer.PHOTO)
+            drawTerrain(
+                p, tui.draft.geom.takeIf { tui.mode == Mode.FORM || tui.mode == Mode.CROSS }, tui.draft.repere?.let { it.x to it.y },
+                tui.linePoints, fix?.let { Triple(it.lon, it.lat, it.accuracy) },
+            )
+        },
     ) {
+        if (tui.mode == Mode.CAMERA) {
+            CameraOverlay(
+                onShot = { f -> terrain.photoTaken(f, terrain.fix.value, terrain.repo.position.azimuth) },
+                onClose = terrain::closeCamera, onStreaming = terrain::cameraOpened,
+            )
+            return@TileMap
+        }
         Column(Modifier.statusBarsPadding().padding(8.dp).fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (search) {
@@ -159,6 +210,19 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                         }
                     }
                 }
+            }
+            if (!ui.empty && tui.mode == Mode.NONE) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.material3.AssistChip(
+                    onClick = { terrain.showToComplete(tui.toComplete == null) }, label = { Text("À compléter") },
+                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(containerColor = panel),
+                )
+                if (ui.onlyVerify) androidx.compose.material3.AssistChip(
+                    onClick = { vm.setOnlyVerify(false) }, label = { Text("Filtre : à vérifier ✕") },
+                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(containerColor = Color(0xFFFFCDD2)),
+                )
+            }
+            tui.toComplete?.let { items ->
+                ToCompletePanel(terrain, items, onGo = { lon, lat, uuid -> map.lon = lon; map.lat = lat; if (map.zoom < 17) map.zoom = 17.0; terrain.showToComplete(false); terrain.openSheet(uuid) })
             }
             if (showLayers) LayersPanel(ui, vm, onFit = { ui.extent?.let { e -> map.fit(e[0], e[1], e[2], e[3]) } }, onOffline = { offlineAsk = true; showLayers = false })
             ui.download?.let { d ->
@@ -218,14 +282,90 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                 }
             }
         }
-        ui.fiche?.let { f -> FicheCard(f, onClose = { vm.select(null) }, modifier = Modifier.align(Alignment.BottomCenter)) }
-        if (map.zoom < 12 && !ui.empty && (ui.counts[DLayer.DESORDRE] ?: 0) > 0 && ui.fiche == null) {
+        ui.fiche?.let { f -> if (tui.mode == Mode.NONE) FicheCard(f, onClose = { vm.select(null) }, modifier = Modifier.align(Alignment.BottomCenter)) }
+        TerrainLayer(terrain, tui, lists, fix, map, ui, onFabPhoto = { withPerms(true) { terrain.openCamera(Mode.NONE) } }, onFabPoint = { withPerms(false) { terrain.startPoint(map.lon, map.lat) } }, onDeselect = { vm.highlight(null) })
+        if (map.zoom < 12 && !ui.empty && (ui.counts[DLayer.DESORDRE] ?: 0) > 0 && ui.fiche == null && tui.mode == Mode.NONE && tui.sheet == null) {
             Text(
                 "Zoomez pour voir les désordres",
                 style = MaterialTheme.typography.labelSmall, color = Color.White,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Charte.Marine.copy(alpha = 0.85f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
+    }
+}
+
+/** Saisie de terrain : boutons 📷 / 📍, croix, linéaire, formulaires, fiche désordre, message « Annuler ». */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.TerrainLayer(
+    terrain: TerrainViewModel, tui: TerrainUi, lists: Lists, fix: fr.perso.debitsdoubsloue.digues.terrain.Fix?, map: MapState, ui: DiguesUi,
+    onFabPhoto: () -> Unit, onFabPoint: () -> Unit, onDeselect: () -> Unit,
+) {
+    val bar = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)
+    when (tui.mode) {
+        Mode.CROSS, Mode.MOVE, Mode.LINE -> {
+            // croix au centre : on déplace la carte dessous
+            Box(Modifier.align(Alignment.Center).size(44.dp).semantics { contentDescription = "Croix de visée" }) {
+                Box(Modifier.align(Alignment.Center).size(width = 44.dp, height = 3.dp).background(Color.Black))
+                Box(Modifier.align(Alignment.Center).size(width = 3.dp, height = 44.dp).background(Color.Black))
+                Box(Modifier.align(Alignment.Center).size(10.dp).background(Charte.Turquoise, CircleShape))
+            }
+            Card(bar, colors = CardDefaults.cardColors(containerColor = panel)) {
+                Column(Modifier.padding(10.dp)) {
+                    when (tui.mode) {
+                        Mode.LINE -> {
+                            Text("Linéaire en cours : ${terrain.lineLength().toInt()} m (${tui.linePoints.size / 2} points). Marchez jusqu'à la fin, ou ajoutez des points avec la croix.", color = Color.Black, style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(onClick = terrain::cancel) { Text("Annuler") }
+                                Spacer(Modifier.weight(1f))
+                                OutlinedButton(onClick = { terrain.addLinePoint(map.lon, map.lat) }) { Text("Point ici") }
+                                Button(onClick = { terrain.endLine(map.lon, map.lat) }, modifier = Modifier.height(52.dp)) { Text("Fin") }
+                            }
+                        }
+                        else -> {
+                            Text(if (tui.mode == Mode.MOVE) "Déplacer : placez la croix sur le nouvel emplacement." else "Placez la croix sur l'emplacement du désordre.", color = Color.Black, style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(onClick = terrain::cancel) { Text("Annuler") }
+                                Spacer(Modifier.weight(1f))
+                                OutlinedButton(onClick = terrain::placeAtGps, enabled = fix != null) { Text("Ma position GPS") }
+                                Button(onClick = { terrain.placeAtCross(map.lon, map.lat) }, modifier = Modifier.height(52.dp)) { Text("Placer ici") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Mode.FORM -> DesordreForm(terrain, tui, lists, fix, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.72f))
+        Mode.OBSERVATION -> ObservationForm(terrain, tui, lists, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.72f))
+        Mode.NONE -> {
+            tui.sheet?.let { s -> DesordreSheetCard(terrain, s, tui, lists, Modifier.align(Alignment.BottomCenter)) }
+            if (tui.sheet == null && ui.fiche == null && !ui.empty) Column(
+                Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End,
+            ) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = onFabPhoto, containerColor = Charte.Marine, contentColor = Color.White, modifier = Modifier.height(64.dp),
+                    icon = { Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(30.dp)) }, text = { Text("Photo", fontSize = 18.sp) },
+                )
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = onFabPoint, containerColor = Charte.Canard, contentColor = Color.White, modifier = Modifier.height(64.dp),
+                    icon = { Icon(Icons.Outlined.AddLocationAlt, null, Modifier.size(30.dp)) }, text = { Text("Point", fontSize = 18.sp) },
+                )
+            }
+        }
+        Mode.CAMERA -> Unit
+    }
+    tui.saved?.let {
+        Card(Modifier.align(Alignment.BottomStart).padding(12.dp), colors = CardDefaults.cardColors(containerColor = Charte.Nuit)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp)) {
+                Text("Désordre enregistré", color = Color.White)
+                TextButton(onClick = terrain::undoSaved) { Text("ANNULER", color = Charte.Turquoise, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+    tui.message?.let { m ->
+        Card(Modifier.align(Alignment.Center).padding(24.dp).clickable { terrain.consumeMessage() }, colors = CardDefaults.cardColors(containerColor = Charte.Marine)) {
+            Text(m, color = Color.White, modifier = Modifier.padding(14.dp))
+        }
+        LaunchedEffect(m) { kotlinx.coroutines.delay(4000); terrain.consumeMessage() }
     }
 }
 
@@ -259,6 +399,14 @@ private fun LayersPanel(ui: DiguesUi, vm: DiguesViewModel, onFit: () -> Unit, on
                         style = MaterialTheme.typography.labelSmall, color = Color(0xFF546E7A),
                     )
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vm.setShowClosed(!ui.showClosed) }) {
+                Checkbox(checked = ui.showClosed, onCheckedChange = { vm.setShowClosed(it) })
+                Text("Afficher les désordres clos", color = Color.Black)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vm.setOnlyVerify(!ui.onlyVerify) }) {
+                Checkbox(checked = ui.onlyVerify, onCheckedChange = { vm.setOnlyVerify(it) })
+                Text("Seulement les désordres « À vérifier »", color = Color.Black)
             }
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             Text("Urgence des désordres (dernière observation)", style = MaterialTheme.typography.titleSmall, color = Charte.Marine)
