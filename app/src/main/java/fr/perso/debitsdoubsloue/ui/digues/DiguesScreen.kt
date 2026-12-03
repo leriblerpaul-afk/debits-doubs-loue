@@ -150,7 +150,7 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                                 Modifier.fillMaxWidth().clickable {
                                     map.zoom = if (h.layer == DLayer.TRONCON || h.layer == DLayer.DIGUE) 14.5 else 17.0
                                     map.lon = h.lon; map.lat = h.lat
-                                    search = false; vm.clearHits()
+                                    search = false; query = ""; vm.clearHits()
                                 }.padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Text(h.label.ifBlank { "(sans nom)" }, style = MaterialTheme.typography.bodyMedium, color = Color.Black)

@@ -79,7 +79,8 @@ class DiguesViewModel(application: Application) : AndroidViewModel(application) 
     private fun refreshScene(debounce: Long) {
         val v = view ?: return
         sceneJob?.cancel()
-        sceneJob = viewModelScope.launch {
+        // délai et calcul hors du thread principal (et indépendants de l'horloge de l'interface)
+        sceneJob = viewModelScope.launch(Dispatchers.Default) {
             if (debounce > 0) delay(debounce)
             val b = repo.base.value ?: return@launch
             // marge d'un demi-écran : petits déplacements sans recalcul visible

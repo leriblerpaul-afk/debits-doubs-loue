@@ -194,7 +194,10 @@ class DiguesRepository(private val context: Context) {
             out += Measure("Vue d'ensemble z12, à froid (${s1.total} objets)", ms(t), 1000.0)
             t = System.nanoTime(); b.engine.scene(ext[0], ext[1], ext[2], ext[3], 12.0, all)
             out += Measure("Vue d'ensemble z12, en cache", ms(t), 16.0)
-            val cx = (ext[0] + ext[2]) / 2; val cy = (ext[1] + ext[3]) / 2
+            // vue rapprochée centrée sur le milieu d'un tronçon (là où sont digues, bornes, désordres et parcelles)
+            val mid = b.db.query("troncon", emptyList(), limit = 1).firstOrNull()?.geom?.bbox
+            val ll = mid?.let { fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject((it.minX + it.maxX) / 2, (it.minY + it.maxY) / 2) }
+            val cx = ll?.get(0) ?: (ext[0] + ext[2]) / 2; val cy = ll?.get(1) ?: (ext[1] + ext[3]) / 2
             val dLon = 0.012; val dLat = 0.008 // ≈ un écran de téléphone au zoom 15
             t = System.nanoTime()
             val s2 = b.engine.scene(cx - dLon, cy - dLat, cx + dLon, cy + dLat, 15.5, all)

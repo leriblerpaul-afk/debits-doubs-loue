@@ -45,6 +45,14 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   **Alertes** : seuils personnels (hauteur ou débit) avec notification au dépassement, au retour sous le seuil
   et dès que VigiCrues *prévoit* de l'atteindre ; notification des changements de vigilance (réglable). Contrôle
   par le téléphone toutes les 15 min (pas de serveur) ; la vigilance est relayée par `radar.yml` (`vigicrues.json`).
+- **Digues & Terrain** (onglet « Digues », v2.0 : socle) : base GeoPackage 1.3 en Lambert-93 (lisible par QGIS),
+  modèle aligné sur SIRS Digues V2 (systèmes d'endiguement → digues → tronçons → bornes, repérage PR/borne,
+  désordres à observations multiples, rien n'est effacé ; voir `docs/correspondance_SIRS.md`), 100 listes de
+  référence SIRS embarquées et modifiables (CSV). Import GeoPackage / shapefile (Lambert-93, CC42-50, WGS84),
+  carte avec index spatial (R-tree) et seuils de zoom, fiche au toucher, recherche, fond IGN plan/photo
+  **hors ligne** (MBTiles), sauvegarde quotidienne (7 jours), export `.gpkg`. Jeu de test **fictif**
+  (rivière inventée) et mesures de performance intégrées. Les vraies données restent sur le téléphone :
+  **jamais dans ce dépôt** (garde-fou `tools/check_no_data.sh`, CI et hook pre-commit).
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.

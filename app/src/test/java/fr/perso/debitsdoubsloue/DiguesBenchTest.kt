@@ -45,7 +45,7 @@ class DiguesBenchTest {
         lines += "| Vue d'ensemble z12 à froid (${s.total} objets) | %.0f ms |".format(ms(t))
         t = System.nanoTime(); s = e.scene(sw[0], sw[1], ne[0], ne[1], 12.0, all)
         lines += "| Vue d'ensemble z12 en cache | %.1f ms |".format(ms(t))
-        val c = Crs.lambert93.unproject(Generator.X0 + 9000, Generator.Y0)
+        val axis = Generator.river(9000.0); val c = Crs.lambert93.unproject(axis[0], axis[1])
         t = System.nanoTime(); s = e.scene(c[0] - 0.012, c[1] - 0.008, c[0] + 0.012, c[1] + 0.008, 15.5, all)
         lines += "| Vue rapprochée z15,5 avec parcelles, à froid (${s.total} objets) | %.0f ms |".format(ms(t))
         t = System.nanoTime(); e.scene(c[0] - 0.012, c[1] - 0.008, c[0] + 0.012, c[1] + 0.008, 15.5, all)

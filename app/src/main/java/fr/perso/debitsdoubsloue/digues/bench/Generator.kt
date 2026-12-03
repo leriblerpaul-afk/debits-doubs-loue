@@ -23,7 +23,7 @@ object Generator {
     data class Volumes(val kmDigues: Int = 50, val desordres: Int = 2000, val photos: Int = 5000, val parcelles: Int = 30_000)
 
     /** Axe de la rivière fictive : x de 0 à 40 km, méandres. */
-    private fun river(t: Double): DoubleArray {
+    fun river(t: Double): DoubleArray {
         val x = X0 + t
         val y = Y0 + 2500 * sin(t / 4200.0) + 600 * sin(t / 1300.0 + 1.0)
         return doubleArrayOf(x, y)

@@ -59,6 +59,18 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   Tronçons locaux RS31/RS32/RS41/RS70/RS17/RS18. Room v4 (vc_stations, alert_rules, vigi_state).
   AlertWorker 15 min + `AlertLogic` (pur, testé : hystérésis 2 %, prévision renotifiée si avancée ≥ 3 h).
   Relais radar : se relance lui-même en chaîne (cron GitHub trop irrégulier).
+- v2.0 : module Digues & Terrain (`digues/`, `ui/digues/`), prompt `PROMPT_Claude_Code_Module_Digues_1.md`.
+  **Dépôt public : aucune donnée réelle** (digues, photos, traces, noms) ; `tools/check_no_data.sh` (CI garde-fous.yml
+  + hook `git config core.hooksPath tools/hooks`) ; `testdata/` = fictif uniquement. Cadastre public seul, rien sur
+  les propriétaires/MAJIC. GeoPackage écrit en SQLite Android brut (`TerrainDb`, L93 EPSG:2154, en-tête GP + WKB,
+  colonnes communes uuid/cree_le/modifie_le/cree_par/appareil_id/supprime, table journal). Listes SIRS : asset
+  `sirs_refs.json` (tools/sirs, source sirs-digues.info/wp-content/tablesReferences). Carte = TileMap maison +
+  `LayerEngine` (R-tree STR en mémoire depuis substr(geom,1,40), LRU, Mercator float, seuils DLayer.minZoom).
+  Fond hors ligne MBTiles (`OfflineTiles`, branché via `IgnTiles.offline`). Jeu fictif `bench/Generator`
+  (base séparée demo/demo.gpkg). Bench CI : `DiguesBenchTest` (DIGUES_BENCH=1) → résumé du job.
+  Étapes suivantes : v2.1 visites/saisie photo/GPS, v2.2 VTA/exports/PDF, v2.3 documents/cadastre,
+  v2.4 présenter 3 options de synchro et ATTENDRE le choix, v2.5 GNSS BT. Licence : proposée (GPL-3.0 ou
+  EUPL-1.2), ne pas ajouter LICENSE avant validation.
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 
