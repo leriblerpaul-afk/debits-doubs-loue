@@ -3,6 +3,7 @@ package fr.perso.debitsdoubsloue.digues.io
 import fr.perso.debitsdoubsloue.digues.data.Schema
 import fr.perso.debitsdoubsloue.digues.data.TerrainDb
 import fr.perso.debitsdoubsloue.digues.geo.Geom
+import fr.perso.debitsdoubsloue.digues.geo.LineMerge
 import fr.perso.debitsdoubsloue.digues.geo.LinearRef
 import fr.perso.debitsdoubsloue.digues.geo.RTree
 import java.text.Normalizer
@@ -29,9 +30,40 @@ data class Mapping(
     val commentaire: String? = null,
 )
 
-data class ImportResult(val imported: Int, val linked: Int, val warnings: List<String>)
+/** Résultat d'un import. [warnings] : messages distincts (les 30 premiers), [warningCount] : nombre total d'alertes. */
+data class ImportResult(
+    val imported: Int,
+    val linked: Int,
+    val warnings: List<String>,
+    val warningCount: Int = warnings.size,
+    /** Emprise Lambert-93 des objets importés (minX, minY, maxX, maxY), pour cadrer la carte. */
+    val extent: DoubleArray? = null,
+) {
+    val hasWarnings get() = warningCount > 0
+    /** Titre du bandeau d'avertissement, ou null s'il n'y en a pas. */
+    fun warningTitle(): String? = when (warningCount) {
+        0 -> null
+        1 -> "1 avertissement : à vérifier avant d'aller sur le terrain"
+        else -> "$warningCount avertissements : à vérifier avant d'aller sur le terrain"
+    }
+}
 
 object Importer {
+    /** Interruption tolérée entre deux parties d'un tronçon (m) avant avertissement. */
+    const val MAX_GAP = 5.0
+
+    /** Type d'objet proposé d'après la géométrie et le nom de la couche. */
+    fun suggestTarget(layer: SourceLayer): Target {
+        val n = norm(layer.name)
+        return when {
+            layer.isPoint -> Target.BORNE
+            "syst" in n -> Target.SYSTEME
+            layer.isPolygon -> Target.SYSTEME
+            "digue" in n && "tron" !in n -> Target.DIGUE
+            else -> Target.TRONCON
+        }
+    }
+
     private fun norm(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace(Regex("[^a-z0-9]"), "")
 
     /** Propose une correspondance d'après les noms de champs courants. */
@@ -68,7 +100,9 @@ object Importer {
     fun run(db: TerrainDb, source: SourceLayer, map: Mapping): ImportResult {
         val layer = source.toL93()
         val warnings = ArrayList<String>()
-        if (layer.epsg == null) warnings += "Système de coordonnées inconnu : coordonnées supposées en Lambert-93."
+        var warningCount = 0
+        fun warn(w: String) { warningCount++; warnings += w }
+        if (layer.epsg == null) warn("Système de coordonnées inconnu : coordonnées supposées en Lambert-93.")
         val parentIndex = when (map.target) {
             Target.SYSTEME -> emptyMap()
             Target.DIGUE -> index(db, "systeme_endiguement")
@@ -80,18 +114,23 @@ object Importer {
         val troncons = if (map.target == Target.BORNE) db.query("troncon", listOf("libelle")).filter { it.geom != null } else emptyList()
         val tIndex = if (troncons.isNotEmpty()) RTree.build(LongArray(troncons.size) { it.toLong() }, Array(troncons.size) { troncons[it].geom!!.bbox }) else null
 
-        val rows = layer.features.mapNotNull { (a, g0) ->
+        val rows = layer.features.mapIndexedNotNull { idx, (a, g0) ->
             fun s(k: String?) = k?.let { a[it] }?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            val name = s(map.libelle) ?: s(map.code) ?: "objet n° ${idx + 1}"
             val g: Geom = when (map.target) {
                 Target.TRONCON -> {
                     val lines = g0.lines()
-                    if (lines.isEmpty()) { warnings += "Objet ignoré : un tronçon doit être une ligne."; return@mapNotNull null }
-                    Geom.Line(lines.reduce { acc, l -> acc + l })
+                    if (lines.isEmpty()) { warn("Objet ignoré : un tronçon doit être une ligne."); return@mapIndexedNotNull null }
+                    val merged = LineMerge.merge(lines)
+                    merged.gapsOver(MAX_GAP).forEach { gap ->
+                        warn("Tronçon « $name » : interruption de ${"%.0f".format(gap)} m entre deux parties (raccordées en ligne droite).")
+                    }
+                    Geom.Line(merged.xy)
                 }
                 Target.BORNE -> when (g0) {
                     is Geom.Point -> g0
-                    is Geom.Multi -> (g0.parts.firstOrNull() as? Geom.Point) ?: return@mapNotNull null
-                    else -> { warnings += "Objet ignoré : une borne doit être un point."; return@mapNotNull null }
+                    is Geom.Multi -> (g0.parts.firstOrNull() as? Geom.Point) ?: return@mapIndexedNotNull null
+                    else -> { warn("Objet ignoré : une borne doit être un point."); return@mapIndexedNotNull null }
                 }
                 else -> g0
             }
@@ -100,7 +139,7 @@ object Importer {
             values["code_externe"] = s(map.code)
             values["commentaire"] = s(map.commentaire)
             val parentUuid = s(map.parent)?.let { parentIndex[norm(it)] }
-            if (s(map.parent) != null && parentUuid == null) warnings += "« ${s(map.parent)} » introuvable parmi les objets parents déjà importés."
+            if (s(map.parent) != null && parentUuid == null) warn("« ${s(map.parent)} » introuvable parmi les objets parents déjà importés (« $name » importé sans rattachement).")
             if (parentUuid != null) linked++
             when (map.target) {
                 Target.DIGUE -> values["systeme_id"] = parentUuid
@@ -125,8 +164,14 @@ object Importer {
             }
             values to g
         }
-        val n = db.insertMany(map.target.table, rows.asSequence(), "import ${source.name}")
-        return ImportResult(n, linked, warnings.distinct().take(20))
+        if (map.target == Target.BORNE) rows.count { it.first["troncon_id"] == null }.takeIf { it > 0 }?.let {
+            warn("$it borne(s) sans tronçon (aucun tronçon à moins de 50 m) : PR non calculé.")
+        }
+        val n = if (rows.isEmpty()) 0 else db.insertMany(map.target.table, rows.asSequence(), "import ${source.name}")
+        val ext = rows.mapNotNull { it.second?.bbox }.takeIf { it.isNotEmpty() }?.let { b ->
+            doubleArrayOf(b.minOf { it.minX }, b.minOf { it.minY }, b.maxOf { it.maxX }, b.maxOf { it.maxY })
+        }
+        return ImportResult(n, linked, warnings.distinct().take(30), warningCount, ext)
     }
 
     /** Recalcule le PR et le tronçon des bornes (après l'import des tronçons, par exemple). */

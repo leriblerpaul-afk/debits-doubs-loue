@@ -17,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,6 +43,8 @@ data class DiguesUi(
     val download: String? = null,
     val hits: List<SearchHit> = emptyList(),
     val openMillis: Long = 0,
+    /** Demande de cadrage de la carte : (numéro, ouest/sud/est/nord). Le numéro change à chaque demande. */
+    val fit: Pair<Int, DoubleArray>? = null,
 ) {
     val empty get() = !loading && counts.values.sum() == 0
 }
@@ -58,15 +62,35 @@ class DiguesViewModel(application: Application) : AndroidViewModel(application) 
         val vis = sp.getStringSet("visible", null)?.mapNotNull { runCatching { DLayer.valueOf(it) }.getOrNull() }?.toSet()
         val base = runCatching { BaseLayer.valueOf(sp.getString("base", "PLAN")!!) }.getOrDefault(BaseLayer.PLAN)
         _ui.update { it.copy(visible = vis ?: DLayer.entries.toSet(), base = base) }
-        reload()
-        viewModelScope.launch { repo.base.collect { b -> if (b != null) applyBase(b) } }
+        viewModelScope.launch { repo.open() }
+        // base ouverte ou données modifiées (import, annulation…) → comptages, emprise et carte rechargés
+        viewModelScope.launch {
+            combine(repo.base.filterNotNull(), repo.changes) { b, c -> b to c }.collect { (b, c) -> applyBase(b, c) }
+        }
     }
 
-    fun reload() = viewModelScope.launch { applyBase(repo.open()) }
+    fun reload() = viewModelScope.launch { repo.open() }
 
-    private suspend fun applyBase(b: OpenBase) {
+    private var shownBase: OpenBase? = null
+    /** Changements antérieurs à l'ouverture de l'écran : ne pas recadrer dessus. */
+    private var seenVersion = repo.changes.value.version
+    private var fitSeq = 0
+
+    private suspend fun applyBase(b: OpenBase, change: DiguesRepository.DataChange) {
         val (counts, ext) = withContext(Dispatchers.IO) { DLayer.entries.associateWith { b.engine.count(it) } to repo.extent(b) }
-        _ui.update { it.copy(loading = false, demo = b.demo, counts = counts, extent = ext, openMillis = b.openMillis, fiche = null, selected = null) }
+        val newData = change.version > seenVersion
+        val fitTo = when {
+            newData && change.fit != null -> change.fit // emprise des objets importés
+            b !== shownBase -> ext // première ouverture ou bascule travail / jeu de test
+            else -> null
+        }
+        seenVersion = change.version; shownBase = b
+        _ui.update {
+            it.copy(
+                loading = false, demo = b.demo, counts = counts, extent = ext, openMillis = b.openMillis, fiche = null, selected = null,
+                fit = fitTo?.let { f -> ++fitSeq to f } ?: it.fit,
+            )
+        }
         refreshScene(0)
     }
 

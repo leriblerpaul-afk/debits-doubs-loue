@@ -40,6 +40,9 @@ data class ToolsUi(
     val layer: SourceLayer? = null,
     val mapping: Mapping? = null,
     val result: ImportResult? = null,
+    // annulation d'un import
+    val imports: List<fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord> = emptyList(),
+    val confirmUndo: fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord? = null,
 )
 
 class DiguesToolsViewModel(application: Application) : AndroidViewModel(application) {
@@ -47,15 +50,17 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
     private val _ui = MutableStateFlow(ToolsUi(agent = repo.agent, demo = repo.demoMode, demoExists = repo.demoExists()))
     val ui: StateFlow<ToolsUi> = _ui
 
-    init { refresh() }
+    // rafraîchi à l'ouverture puis après chaque import / annulation (même faits depuis un autre écran)
+    init { viewModelScope.launch { repo.changes.collect { refresh() } } }
 
     fun refresh() = viewModelScope.launch {
         val b = repo.open()
         val (lists, offline) = withContext(Dispatchers.IO) { b.db.refLists() to repo.offline.info() }
+        val imports = repo.imports()
         _ui.update {
             it.copy(
                 demo = b.demo, demoExists = repo.demoExists(), refLists = lists.size, refValues = lists.sumOf { l -> l.second },
-                backups = repo.backups(), offline = offline,
+                backups = repo.backups(), offline = offline, imports = imports,
             )
         }
     }
@@ -119,13 +124,7 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun chooseLayer(l: SourceLayer) {
-        val t = when {
-            l.isPoint -> Target.BORNE
-            l.isPolygon -> Target.SYSTEME
-            l.name.contains("digue", true) && !l.name.contains("tron", true) -> Target.DIGUE
-            else -> Target.TRONCON
-        }
-        _ui.update { it.copy(layer = l, mapping = Importer.guess(l, t), result = null) }
+        _ui.update { it.copy(layer = l, mapping = Importer.guess(l, Importer.suggestTarget(l)), result = null) }
     }
 
     fun setMapping(m: Mapping) = _ui.update { it.copy(mapping = m) }
@@ -138,6 +137,15 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
             _ui.update { it.copy(result = r) }
             null
         }
+    }
+
+    /** Annulation d'un import : d'abord une demande de confirmation, puis l'annulation. */
+    fun askUndo(r: fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord?) = _ui.update { it.copy(confirmUndo = r) }
+
+    fun confirmUndo() {
+        val r = _ui.value.confirmUndo ?: return
+        _ui.update { it.copy(confirmUndo = null) }
+        work("Annulation de l'import…") { "${repo.undoImport(r.journalId)} objets retirés de la carte (conservés dans la base, marqués supprimés)." }
     }
 
     fun consume() = _ui.update { it.copy(message = null) }

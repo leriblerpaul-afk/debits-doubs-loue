@@ -43,7 +43,7 @@ sealed interface Geom {
         is Multi -> Multi(kind, parts.map { it.map(f) })
     }
 
-    /** Lignes (pour un tronçon importé en MultiLineString, on prend les parties bout à bout). */
+    /** Lignes composant la géométrie (à assembler avec [LineMerge] pour un tronçon). */
     fun lines(): List<DoubleArray> = when (this) {
         is Line -> listOf(xy)
         is Multi -> parts.flatMap { it.lines() }

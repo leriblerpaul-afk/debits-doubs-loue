@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,13 +99,34 @@ fun DiguesImportScreen(onBack: () -> Unit, vm: DiguesToolsViewModel = viewModel(
                 Button(onClick = vm::runImport, enabled = ui.busy == null) { Text("Importer ${l.features.size} objets") }
             }
             ui.result?.let { r ->
+                r.warningTitle()?.let { title -> ImportWarnings(title, r.warnings, r.warningCount) }
                 DSection("Résultat") {
                     Text("${r.imported} objets importés, ${r.linked} rattachés à leur parent.")
-                    r.warnings.take(20).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    if (!r.hasWarnings) Text("Aucun avertissement.", style = MaterialTheme.typography.bodySmall)
+                    Text("En cas d'erreur, l'import peut être annulé dans les réglages Digues (« Annuler un import »).", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onBack) { Text("Voir sur la carte") }
                 }
             }
             Spacer(Modifier.padding(16.dp))
+        }
+    }
+}
+
+/** Bandeau d'avertissements bien visible (couleur d'erreur, icône, liste complète). */
+@Composable
+private fun ImportWarnings(title: String, warnings: List<String>, total: Int) {
+    androidx.compose.material3.Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Warning, null, tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(8.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+            warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(top = 4.dp)) }
+            if (total > warnings.size) Text("… et ${total - warnings.size} autres du même genre.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
         }
     }
 }

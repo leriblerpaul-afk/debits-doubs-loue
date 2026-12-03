@@ -140,14 +140,27 @@ object Shapefile {
 
 /** Lecture des couches vectorielles d'un GeoPackage quelconque (QGIS, QField…). */
 object GpkgReader {
+    /**
+     * Code EPSG d'une projection de gpkg_spatial_ref_sys : directement si l'organisme est « EPSG »,
+     * sinon (IGNF, NONE, projection personnalisée de QGIS…) d'après la définition WKT, comme pour un .prj.
+     */
+    fun srsOf(organization: String?, code: String?, definition: String?): Int? {
+        if (organization.equals("EPSG", true)) code?.toIntOrNull()?.let { return it }
+        return definition?.takeIf { it.isNotBlank() && it != "undefined" }?.let { Crs.fromWkt(it) }
+    }
+
     fun layers(file: File): List<SourceLayer> {
         val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
         try {
             val geomCols = db.rawQuery(
-                "SELECT g.table_name, g.column_name, s.organization, s.organization_coordsys_id FROM gpkg_geometry_columns g " +
+                "SELECT g.table_name, g.column_name, s.organization, s.organization_coordsys_id, s.definition FROM gpkg_geometry_columns g " +
                     "LEFT JOIN gpkg_spatial_ref_sys s ON s.srs_id = g.srs_id", null,
-            ).use { c -> buildList { while (c.moveToNext()) add(listOf(c.getString(0), c.getString(1), c.getString(2), c.getInt(3).toString())) } }
-            return geomCols.map { (table, gcol, org, code) ->
+            ).use { c ->
+                buildList {
+                    while (c.moveToNext()) add(listOf(c.getString(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3).toString(), c.getString(4)))
+                }
+            }
+            return geomCols.map { (table, gcol, org, code, def) ->
                 val cols = db.rawQuery("PRAGMA table_info(\"$table\")", null).use { c ->
                     buildList { while (c.moveToNext()) add(c.getString(1) to (c.getString(2) ?: "")) }
                 }
@@ -171,7 +184,7 @@ object GpkgReader {
                         }
                     }
                 }
-                SourceLayer(table, if (org.equals("EPSG", true)) code.toIntOrNull() else null, attrCols, feats)
+                SourceLayer(table!!, srsOf(org, code, def), attrCols, feats)
             }
         } finally { db.close() }
     }

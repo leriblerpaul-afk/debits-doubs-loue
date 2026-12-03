@@ -54,6 +54,10 @@ fun DSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+private fun tableLabel(t: String) = when (t) {
+    "systeme_endiguement" -> "systèmes d'endiguement"; "digue" -> "digues"; "troncon" -> "tronçons"; "borne" -> "bornes"; else -> "objets"
+}
+
 @Composable
 private fun Note(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -105,6 +109,43 @@ fun DiguesSettingsScreen(onBack: () -> Unit, onImport: () -> Unit, vm: DiguesToo
                     else "Import : GeoPackage (.gpkg) ou shapefile (.shp + .dbf + .prj, ou .zip), en Lambert-93, CC46-50 ou WGS84. " +
                         "Export : le fichier GeoPackage complet (Lambert-93), à ouvrir directement dans QGIS.",
                 )
+            }
+            if (!ui.demo) DSection("Annuler un import") {
+                if (ui.imports.isEmpty()) Note("Aucun import à annuler.")
+                else Note("Retire de la carte tous les objets d'un import (ils restent dans la base, marqués supprimés, comme le veut le principe « rien n'est effacé »).")
+                ui.imports.forEach { r ->
+                    val confirming = ui.confirmUndo?.journalId == r.journalId
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(r.label.removePrefix("import ").substringBefore(" ("), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${r.remaining} ${tableLabel(r.table)} · ${r.at.take(16).replace('T', ' ')} (UTC)",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!confirming) TextButton(onClick = { vm.askUndo(r) }, enabled = ui.busy == null) { Text("Annuler…") }
+                        }
+                        if (confirming) {
+                            Card(colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text(
+                                        "Retirer ces ${r.remaining} ${tableLabel(r.table)} de la carte ? Les objets qui leur sont rattachés (bornes, désordres…) ne sont pas touchés.",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                    Row {
+                                        TextButton(onClick = { vm.askUndo(null) }) { Text("Non, garder") }
+                                        Spacer(Modifier.weight(1f))
+                                        Button(
+                                            onClick = vm::confirmUndo,
+                                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                        ) { Text("Oui, annuler l'import") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             DSection("Sauvegardes automatiques") {
                 Note("Une copie de la base de travail chaque jour, les 7 dernières sont gardées sur le téléphone (exclues des sauvegardes Google). Pensez à exporter régulièrement vers un autre support.")

@@ -75,10 +75,10 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
     val measurer = rememberTextMeasurer()
     val dark = isSystemInDarkTheme()
     val map = remember { MapState(6.0, 47.1, 9.0).apply { fitTop = 120 * density; fitBottom = 60 * density } }
-    var fitted by remember { mutableStateOf<DoubleArray?>(null) }
-    LaunchedEffect(ui.extent) {
-        val e = ui.extent ?: return@LaunchedEffect
-        if (fitted?.contentEquals(e) != true) { fitted = e; map.requestFit(e[0], e[1], e[2], e[3]) }
+    // cadrage demandé par le modèle (ouverture, bascule de base, après un import)
+    LaunchedEffect(ui.fit?.first) {
+        val e = ui.fit?.second ?: return@LaunchedEffect
+        map.requestFit(e[0], e[1], e[2], e[3])
     }
     // vue modifiée → objets visibles recalculés hors du thread principal (avec délai de fin de geste)
     LaunchedEffect(map) {

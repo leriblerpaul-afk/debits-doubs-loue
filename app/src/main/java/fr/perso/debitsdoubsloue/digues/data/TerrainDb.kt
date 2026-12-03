@@ -272,6 +272,53 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
         return n
     }
 
+    /** Un import retrouvé dans le journal (une ligne par lot importé). */
+    data class ImportRecord(val journalId: Long, val table: String, val label: String, val at: String, val remaining: Int)
+
+    /**
+     * Imports encore annulables : lignes « import … » du journal, non encore annulées, dont il reste des objets.
+     * Les objets d'un même import partagent le même horodatage de création et le même appareil.
+     */
+    fun imports(): List<ImportRecord> {
+        val undone = HashSet<String>()
+        db.rawQuery("SELECT objet_uuid FROM journal WHERE objet_uuid LIKE 'import:%'", null).use { c -> while (c.moveToNext()) undone += c.getString(0) }
+        val out = ArrayList<ImportRecord>()
+        db.rawQuery(
+            "SELECT fid, table_nom, operation, horodatage, appareil_id FROM journal WHERE objet_uuid='*' AND operation LIKE 'import %' ORDER BY fid DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                if ("import:$id" in undone) continue
+                val table = c.getString(1)
+                val n = db.rawQuery(
+                    "SELECT COUNT(*) FROM $table WHERE cree_le=? AND appareil_id=? AND supprime=0",
+                    arrayOf(c.getString(3), c.getString(4)),
+                ).use { k -> k.moveToFirst(); k.getInt(0) }
+                if (n > 0) out += ImportRecord(id, table, c.getString(2), c.getString(3), n)
+            }
+        }
+        return out
+    }
+
+    /** Annule un import : suppression logique de tous ses objets (rien n'est effacé), journalisée. Renvoie le nombre d'objets. */
+    fun undoImport(journalId: Long): Int {
+        val rec = imports().firstOrNull { it.journalId == journalId } ?: return 0
+        val at = now()
+        val device = db.rawQuery("SELECT appareil_id FROM journal WHERE fid=?", arrayOf("$journalId")).use { it.moveToFirst(); it.getString(0) }
+        db.beginTransaction()
+        try {
+            db.execSQL(
+                "UPDATE ${rec.table} SET supprime=1, modifie_le=? WHERE cree_le=? AND appareil_id=? AND supprime=0",
+                arrayOf<Any?>(at, rec.at, device),
+            )
+            log(rec.table, "import:$journalId", "annulation ${rec.label} (${rec.remaining})", at)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        updateExtent(rec.table)
+        return rec.remaining
+    }
+
     // ------------------------------------------------------------------ lectures
 
     fun count(table: String): Int = db.rawQuery("SELECT COUNT(*) FROM $table WHERE supprime=0", null).use { it.moveToFirst(); it.getInt(0) }

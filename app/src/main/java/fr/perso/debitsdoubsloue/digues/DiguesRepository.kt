@@ -46,6 +46,20 @@ class DiguesRepository(private val context: Context) {
     private val _base = MutableStateFlow<OpenBase?>(null)
     val base: StateFlow<OpenBase?> = _base
 
+    /**
+     * Changement des données de la base ouverte (import, annulation, modification en masse).
+     * [version] augmente à chaque fois ; [fit] = emprise à cadrer (ouest, sud, est, nord) ou null.
+     */
+    data class DataChange(val version: Long, val fit: DoubleArray? = null)
+    private val _changes = MutableStateFlow(DataChange(0))
+    val changes: StateFlow<DataChange> = _changes
+
+    /** Signale une modification des données : la carte recharge comptages, emprise et objets visibles. */
+    fun notifyChanged(fitL93: DoubleArray? = null) {
+        val fit = fitL93?.let { l93ToLonLat(it[0], it[1], it[2], it[3]) }
+        _changes.value = DataChange(_changes.value.version + 1, fit)
+    }
+
     /** Identifiant anonyme de l'appareil (aléatoire, créé une fois). */
     val deviceId: String get() = sp.getString("device_id", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device_id", it).apply() }
     var agent: String
@@ -130,7 +144,18 @@ class DiguesRepository(private val context: Context) {
             val b = openLocked()
             Importer.run(b.db, layer, mapping).also { b.engine.rebuild() }
         }
-    }
+    }.also { r -> notifyChanged(r.extent) }
+
+    /** Imports annulables de la base de travail (aucun pour le jeu de test). */
+    suspend fun imports(): List<TerrainDb.ImportRecord> = withContext(Dispatchers.IO) { open().takeIf { !it.demo }?.db?.imports() ?: emptyList() }
+
+    /** Annule un import (suppression logique de ses objets) et rafraîchit la carte. */
+    suspend fun undoImport(journalId: Long): Int = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val b = openLocked()
+            b.db.undoImport(journalId).also { if (it > 0) b.engine.rebuild() }
+        }
+    }.also { if (it > 0) notifyChanged() }
 
     // ------------------------------------------------------------------ sauvegardes et export
 
@@ -170,7 +195,7 @@ class DiguesRepository(private val context: Context) {
             val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString().removePrefix("﻿") }
             openLocked().db.importRefsCsv(text)
         }
-    }
+    }.also { notifyChanged() }
 
     // ------------------------------------------------------------------ mesures
 
@@ -220,7 +245,11 @@ class DiguesRepository(private val context: Context) {
     /** Emprise (ouest, sud, est, nord) des tronçons, ou de toutes les couches à défaut. */
     fun extent(b: OpenBase): DoubleArray? {
         val boxes = listOf("troncon", "digue", "systeme_endiguement", "borne", "desordre").firstNotNullOfOrNull { t -> b.db.bboxes(t).second.takeIf { it.isNotEmpty() } } ?: return null
-        val minX = boxes.minOf { it.minX }; val minY = boxes.minOf { it.minY }; val maxX = boxes.maxOf { it.maxX }; val maxY = boxes.maxOf { it.maxY }
+        return l93ToLonLat(boxes.minOf { it.minX }, boxes.minOf { it.minY }, boxes.maxOf { it.maxX }, boxes.maxOf { it.maxY })
+    }
+
+    /** Emprise Lambert-93 → (ouest, sud, est, nord) en degrés. */
+    private fun l93ToLonLat(minX: Double, minY: Double, maxX: Double, maxY: Double): DoubleArray {
         val sw = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(minX, minY)
         val ne = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(maxX, maxY)
         val nw = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(minX, maxY)
