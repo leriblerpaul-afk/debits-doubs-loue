@@ -83,7 +83,7 @@ class AppScreenshotTest {
         shot("03b_stats_suite")
         repeat(1) { rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = bottom * 0.2f) } }
         shot("03c_stats_fin")
-        rule.onAllNodesWithText("Historique").onFirst().performClick()
+        clickText("Historique")
         waitText("Synthèse", 300_000)
         shot("04_historique")
         rule.onAllNodesWithText("Infos").onFirst().performClick()
@@ -217,6 +217,13 @@ class AppScreenshotTest {
         else rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true)) // liste paresseuse
     }
 
+    /** Clic sur un texte, dans l'arbre fusionné ou, à défaut, non fusionné (boutons flottants…). */
+    private fun clickText(text: String, last: Boolean = false) {
+        val merged = rule.onAllNodesWithText(text)
+        val nodes = if (merged.fetchSemanticsNodes().isNotEmpty()) merged else rule.onAllNodesWithText(text, useUnmergedTree = true)
+        (if (last) nodes.onLast() else nodes.onFirst()).performClick()
+    }
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -324,20 +331,20 @@ class AppScreenshotTest {
         val ll = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(gx, gy)
         app.digues.position.set(fr.perso.debitsdoubsloue.digues.terrain.Fix(ll[0], ll[1], 4.0, System.currentTimeMillis()))
         Thread.sleep(500); rule.waitForIdle()
-        rule.onAllNodesWithText("Point").onLast().performClick()
+        clickText("Point", last = true)
         waitText("Nouveau désordre")
         Thread.sleep(1000)
         shot("60_saisie_formulaire")
-        rule.onAllNodesWithText("Structure").onFirst().performClick()
+        clickText("Structure")
         rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("point bas")
         waitText("Point bas")
-        rule.onAllNodesWithText("Point bas").onLast().performClick()
-        rule.onAllNodesWithText("Crête").onFirst().performClick()
+        clickText("Point bas", last = true)
+        clickText("Crête")
         rule.onAllNodesWithContentDescription("Urgence 2").onFirst().performScrollTo().performClick()
         // origine laissée vide : le désordre apparaîtra dans « À compléter »
         rule.waitForIdle()
         shot("61_saisie_rempli")
-        rule.onAllNodesWithText("Enregistrer").onLast().performClick()
+        clickText("Enregistrer", last = true)
         rule.waitUntil(20_000) {
             rule.onAllNodesWithText("Désordre enregistré").fetchSemanticsNodes().isNotEmpty() ||
                 rule.onAllNodesWithText("Doublon probable", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -349,23 +356,23 @@ class AppScreenshotTest {
         }
         Thread.sleep(800); rule.waitForIdle()
         shot("63_saisie_enregistre")
-        rule.onAllNodesWithText("À compléter").onFirst().performClick()
+        clickText("À compléter")
         waitText("Manque", 30_000)
         shot("64_a_completer")
         rule.onAllNodesWithText("Manque", substring = true).onFirst().performClick()
         waitText("+ Observation", 30_000)
         Thread.sleep(1500); rule.waitForIdle()
         shot("65_fiche_desordre")
-        rule.onAllNodesWithText("+ Observation").onFirst().performClick()
+        clickText("+ Observation")
         waitText("Nouvelle observation")
         rule.onAllNodesWithContentDescription("Urgence 3").onFirst().performClick()
-        rule.onAllNodesWithText("Aggravé").onFirst().performClick()
+        clickText("Aggravé")
         shot("66_nouvelle_observation")
-        rule.onAllNodesWithText("Enregistrer").onLast().performClick()
+        clickText("Enregistrer", last = true)
         waitText("Observations (2)", 30_000)
         Thread.sleep(500); rule.waitForIdle()
         shot("67_frise_observations")
-        rule.onAllNodesWithText("Historique").onFirst().performClick()
+        clickText("Historique")
         waitText("nouvelle observation", 30_000)
         rule.onAllNodesWithText("Historique").onLast().performScrollTo()
         shot("68_historique")

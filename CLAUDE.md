@@ -72,6 +72,12 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   recharge (l'objet `base` ne change pas). Import : `Importer.suggestTarget`, MultiLineString via `geo/LineMerge`
   (ordre + sens, sauts > 5 m signalés), avertissements comptés (`ImportResult.warningCount`). Annulation d'import :
   `TerrainDb.imports()/undoImport()` (lot = ligne journal « import … », objets de même cree_le + appareil_id).
+  v2.1 (prompt `PROMPT_Claude_Code_Saisie_Desordres_Singularites.md`) : `digues/terrain/` (Reperage = snap + PR/borne/côté,
+  UrgenceScale 0-3 ↔ RefUrgence, TerrainEditor = créer/observation/photo/déplacer/statut/suppression/undo/doublons/à compléter,
+  PhotoStore 2048 px q80 + mini 256, PositionSource = LocationManager + boussole), `io/DesordreImport`, UI `TerrainViewModel` +
+  `TerrainPanels` (CameraX LifecycleCameraController). Schéma GPKG v2 (migration : ajout de colonnes manquantes). Carte mise à
+  jour par `LayerEngine.touch()` (sans reconstruire). Reste v2.2 : singularités, bornes, ré-import par uuid, export enrichi
+  (`*_libelle`, vue `desordre_derniere_observation`).
   Étapes suivantes : v2.1 visites/saisie photo/GPS, v2.2 VTA/exports/PDF, v2.3 documents/cadastre,
   v2.4 présenter 3 options de synchro et ATTENDRE le choix, v2.5 GNSS BT. Licence : proposée (GPL-3.0 ou
   EUPL-1.2), ne pas ajouter LICENSE avant validation.

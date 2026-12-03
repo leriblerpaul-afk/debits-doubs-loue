@@ -73,6 +73,39 @@ borne immédiatement en amont (à défaut la première en aval), comme dans SIRS
 Un désordre a **plusieurs observations** datées : on ne remplace jamais une observation, on en ajoute une.
 La couleur sur la carte est celle de l'urgence de la dernière observation (couleurs SIRS).
 
+### Échelle d'urgence du Syndicat (0 à 3)
+
+Les agents notent la gravité de 0 à 3. À l'écran : gros boutons « 0 », « 1 », « 2 », « 3 », libellé SIRS en petit.
+On enregistre le **code SIRS** `RefUrgence` (son abrégé est justement le niveau) :
+
+| Affiché | Code SIRS | Libellé SIRS |
+|---|---|---|
+| 0 | 1 | Faible urgence |
+| 1 | 2 | Pas de grande urgence |
+| 2 | 3 | Désordre devant être traité à court ou moyen terme |
+| 3 | 4 | Désordre devant être traité de façon urgente |
+
+Anciens relevés « 0/1 », « 1/2 » : conservés tels quels dans la description (`gravite_source`) ; s'il faut
+un niveau, on retient le plus haut (prudence).
+
+### Côté proposé à la saisie
+
+Les tronçons sont supposés numérisés de l'amont vers l'aval (PR croissants vers l'aval, comme dans SIRS).
+Digue en **rive gauche** (`RefRive` 1) : la rivière est à droite de l'axe ; en **rive droite** (2) : à gauche.
+Point à moins de 1,5 m de l'axe : **Crête**. Rive inconnue : pas de proposition. Le côté reste modifiable.
+
+### Import des désordres
+
+Colonnes reconnues par leur nom : `troncon` (code d'origine du tronçon), `pr_debut`, `categorie`, `type`, `cote`,
+`position`, `source`, `lieu_dit`, `description`, `statut`, `date_debut`, `date_fin`, `a_verifier`, `visite`, `date`,
+`urgence`, `origine`, `suite`, `evolution`, `observateur`, `longueur`, `largeur`, `profondeur`.
+- Colonnes `*_libelle` ignorées (relecture QGIS) ; autres colonnes gardées dans la description (« clé : valeur »).
+- Valeurs : code SIRS (`id`) ou libellé exact ; une valeur inconnue est laissée vide et signalée.
+- Catégorie absente : déduite du type ; catégorie incohérente avec le type : signalée.
+- Rattachement : tronçon dont le code d'origine = `troncon`, sinon le plus proche (50 m, réglable) ; PR et borne
+  toujours recalculés. Non rattaché : importé quand même, signalé.
+- Chaque ligne donne 1 désordre + 1 observation ; `visite` crée ou retrouve la visite de ce nom.
+
 ## Photos
 
 | SIRS `Photo` | Appli `photo` |
