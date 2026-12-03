@@ -47,7 +47,17 @@ jobs:
           echo "Version à publier : ${TAG:-aucune}"
 
       - name: Tests unitaires
+        env:
+          DIGUES_BENCH: '1'
         run: ./gradlew --stacktrace :app:testDebugUnitTest
+
+      - name: Mesures Digues (jeu de test fictif, indicatif)
+        if: always()
+        run: |
+          if [ -f app/build/digues-bench.md ]; then
+            { echo "### Module Digues : mesures sur la CI (JVM, pas un téléphone)"; cat app/build/digues-bench.md; } >> "$GITHUB_STEP_SUMMARY"
+            cat app/build/digues-bench.md
+          fi
 
       - name: Compilation (debug)
         if: env.RELEASE_TAG == ''

@@ -1,0 +1,19 @@
+name: Garde-fous
+
+# Dépôt public : vérifie à chaque envoi qu'aucune donnée réelle (SIG, photos, documents,
+# fonds de carte, tableurs, archives) n'a été ajoutée hors du dossier testdata/.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  donnees:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Aucune donnée hors testdata/
+        run: tools/check_no_data.sh

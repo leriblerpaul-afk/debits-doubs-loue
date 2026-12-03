@@ -278,4 +278,56 @@ class AppScreenshotTest {
         scrollTo("Crues et alertes")
         shot("48_reglages_crues")
     }
+
+    @Test fun digues() {
+        waitText("Digues")
+        kotlinx.coroutines.runBlocking {
+            val app = rule.activity.application as fr.perso.debitsdoubsloue.DebitsApp
+            app.digues.generateDemo { }
+        }
+        rule.onAllNodesWithText("Digues", useUnmergedTree = true).onLast().performClick()
+        waitText("tronçons ·", 120_000)
+        waitText("FICTIF")
+        Thread.sleep(4000)
+        shot("50_digues_ensemble")
+        rule.onAllNodesWithContentDescription("Rechercher").onFirst().performClick()
+        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("RG 1 T2")
+        waitText("Tronçon", 30_000)
+        rule.onAllNodesWithText("RG 1 T2").onLast().performClick()
+        Thread.sleep(4000); rule.waitForIdle()
+        shot("51_digues_troncon")
+        rule.onAllNodesWithContentDescription("Rechercher").onFirst().performClick()
+        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("ZA4910")
+        waitText("Parcelle", 30_000)
+        rule.onAllNodesWithText("Parcelle").onFirst().performClick()
+        Thread.sleep(5000); rule.waitForIdle()
+        shot("52_digues_parcelles")
+        rule.onRoot().performTouchInput { click(center) }
+        Thread.sleep(1500); rule.waitForIdle()
+        shot("53_digues_fiche")
+        rule.onAllNodesWithContentDescription("Couches").onFirst().performClick()
+        waitText("Urgence des désordres")
+        shot("54_digues_couches")
+        rule.onAllNodesWithContentDescription("Couches").onFirst().performClick()
+        rule.onAllNodesWithContentDescription("Réglages Digues").onFirst().performClick()
+        waitText("Base affichée")
+        shot("55_digues_reglages")
+        scrollTo("Mesurer")
+        rule.onAllNodesWithText("Mesurer").onFirst().performClick()
+        waitText("Enregistrement d'un désordre", 180_000)
+        scrollTo("Enregistrement d'un désordre")
+        shot("56_digues_mesures")
+        scrollTo("Importer des couches")
+        rule.onAllNodesWithText("Base affichée").onFirst().performScrollTo()
+        rule.onAllNodesWithText("Données de travail").onFirst().performClick()
+        rule.waitUntil(60_000) { rule.onAllNodesWithText("Importer des couches").fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(1500)
+        rule.onAllNodesWithText("Importer des couches").onFirst().performClick()
+        waitText("Choisir les fichiers")
+        shot("57_digues_import")
+        back(); back()
+        waitText("Aucune donnée", 60_000)
+        Thread.sleep(2000)
+        shot("58_digues_vide")
+    }
 }

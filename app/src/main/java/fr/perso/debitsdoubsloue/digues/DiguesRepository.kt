@@ -1,0 +1,227 @@
+package fr.perso.debitsdoubsloue.digues
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import fr.perso.debitsdoubsloue.digues.bench.Generator
+import fr.perso.debitsdoubsloue.digues.data.TerrainDb
+import fr.perso.debitsdoubsloue.digues.geo.Geom
+import fr.perso.debitsdoubsloue.digues.io.GpkgReader
+import fr.perso.debitsdoubsloue.digues.io.ImportResult
+import fr.perso.debitsdoubsloue.digues.io.Importer
+import fr.perso.debitsdoubsloue.digues.io.Mapping
+import fr.perso.debitsdoubsloue.digues.io.Shapefile
+import fr.perso.debitsdoubsloue.digues.io.SourceLayer
+import fr.perso.debitsdoubsloue.digues.map.DLayer
+import fr.perso.debitsdoubsloue.digues.map.LayerEngine
+import fr.perso.debitsdoubsloue.digues.map.OfflineTiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+import java.util.zip.ZipInputStream
+
+/** Base ouverte et son index de carte. */
+class OpenBase(val db: TerrainDb, val engine: LayerEngine, val demo: Boolean, val openMillis: Long)
+
+/**
+ * Point d'entrée du module Digues & Terrain. Les données vivent dans `files/digues/` (exclu des
+ * sauvegardes Android et du transfert d'appareil) : `terrain.gpkg` (base de travail) et
+ * `demo/demo.gpkg` (jeu de test fictif, séparé pour ne jamais se mélanger aux vraies données).
+ */
+class DiguesRepository(private val context: Context) {
+    val root = File(context.filesDir, "digues")
+    private val workFile = File(root, "terrain.gpkg")
+    private val demoFile = File(root, "demo/demo.gpkg")
+    val backupDir = File(root, "sauvegardes")
+    val offline = OfflineTiles(File(root, "fonds"))
+    private val sp = context.getSharedPreferences("digues", Context.MODE_PRIVATE)
+    private val mutex = Mutex()
+
+    private val _base = MutableStateFlow<OpenBase?>(null)
+    val base: StateFlow<OpenBase?> = _base
+
+    /** Identifiant anonyme de l'appareil (aléatoire, créé une fois). */
+    val deviceId: String get() = sp.getString("device_id", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device_id", it).apply() }
+    var agent: String
+        get() = sp.getString("agent", "") ?: ""
+        set(v) { sp.edit().putString("agent", v).apply(); _base.value?.db?.user = v }
+    var demoMode: Boolean
+        get() = sp.getBoolean("demo", false)
+        private set(v) { sp.edit().putBoolean("demo", v).apply() }
+
+    init { offline.install() }
+
+    private fun refsJson() = context.assets.open("sirs_refs.json").bufferedReader().use { it.readText() }
+
+    /** Ouvre la base courante (travail ou démo) et construit l'index spatial. */
+    suspend fun open(): OpenBase = mutex.withLock { openLocked() }
+
+    private suspend fun openLocked(): OpenBase = withContext(Dispatchers.IO) {
+        _base.value?.let { if (it.demo == demoMode) return@withContext it else it.db.close() }
+        val t0 = System.nanoTime()
+        val db = TerrainDb.open(if (demoMode) demoFile else workFile, deviceId, ::refsJson)
+        db.user = agent
+        val engine = LayerEngine(db).also { it.rebuild() }
+        OpenBase(db, engine, demoMode, (System.nanoTime() - t0) / 1_000_000).also { _base.value = it }
+    }
+
+    suspend fun setDemo(on: Boolean): OpenBase = mutex.withLock {
+        demoMode = on
+        openLocked()
+    }
+
+    fun demoExists() = demoFile.exists()
+
+    /** (Re)génère le jeu de test fictif. Renvoie les durées d'écriture par table (ms). */
+    suspend fun generateDemo(progress: (String) -> Unit): Map<String, Long> = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            _base.value?.takeIf { it.demo }?.db?.close(); _base.value = null
+            demoFile.parentFile?.listFiles()?.forEach { it.delete() }
+            demoMode = true
+            val db = TerrainDb.open(demoFile, deviceId, ::refsJson)
+            db.user = "Agent fictif"
+            val timings = Generator.generate(db, progress = progress)
+            db.checkpoint(); db.close()
+            timings
+        }.also { openLocked() }
+    }
+
+    // ------------------------------------------------------------------ import
+
+    data class Picked(val name: String, val bytes: ByteArray)
+
+    /** Lit les fichiers choisis : un GeoPackage, un shapefile (.shp + .dbf + .prj + .cpg) ou un .zip les contenant. */
+    suspend fun readSources(uris: List<Uri>): List<SourceLayer> = withContext(Dispatchers.IO) {
+        val picked = ArrayList<Picked>()
+        uris.forEach { u ->
+            val name = displayName(u)
+            val bytes = context.contentResolver.openInputStream(u)!!.use { it.readBytes() }
+            if (name.endsWith(".zip", true)) {
+                ZipInputStream(bytes.inputStream()).use { z ->
+                    while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) picked += Picked(e.name.substringAfterLast('/'), z.readBytes()) }
+                }
+            } else picked += Picked(name, bytes)
+        }
+        val out = ArrayList<SourceLayer>()
+        picked.filter { it.name.endsWith(".gpkg", true) }.forEach { p ->
+            val tmp = File(context.cacheDir, "import_${System.nanoTime()}.gpkg")
+            try { tmp.writeBytes(p.bytes); out += GpkgReader.layers(tmp) } finally { tmp.delete(); File(tmp.path + "-journal").delete() }
+        }
+        picked.filter { it.name.endsWith(".shp", true) }.forEach { shp ->
+            val stem = shp.name.dropLast(4)
+            fun sib(ext: String) = picked.firstOrNull { it.name.equals("$stem.$ext", true) }
+            out += Shapefile.read(stem, shp.bytes, sib("dbf")?.bytes, sib("prj")?.bytes?.decodeToString(), sib("cpg")?.bytes?.decodeToString())
+        }
+        out
+    }
+
+    private fun displayName(u: Uri): String =
+        context.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            ?: u.lastPathSegment?.substringAfterLast('/') ?: "fichier"
+
+    suspend fun import(layer: SourceLayer, mapping: Mapping): ImportResult = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val b = openLocked()
+            Importer.run(b.db, layer, mapping).also { b.engine.rebuild() }
+        }
+    }
+
+    // ------------------------------------------------------------------ sauvegardes et export
+
+    /** Copie datée de la base de travail ; ne garde que les [keep] plus récentes. */
+    suspend fun backup(keep: Int = 7): File? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!workFile.exists()) return@withContext null
+            _base.value?.takeIf { !it.demo }?.db?.checkpoint()
+            backupDir.mkdirs()
+            val dst = File(backupDir, "terrain_${LocalDate.now()}.gpkg")
+            workFile.copyTo(dst, overwrite = true)
+            backupDir.listFiles { f -> f.name.startsWith("terrain_") && f.name.endsWith(".gpkg") }!!
+                .sortedByDescending { it.name }.drop(keep).forEach { it.delete() }
+            dst
+        }
+    }
+
+    fun backups(): List<File> = backupDir.listFiles()?.filter { it.name.endsWith(".gpkg") }?.sortedByDescending { it.name } ?: emptyList()
+
+    /** Copie de la base courante dans le cache de partage (pour l'envoyer à QGIS, par mail, etc.). */
+    suspend fun exportCopy(): File = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val b = openLocked()
+            b.db.checkpoint()
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            File(dir, (if (b.demo) "demo_fictive_" else "terrain_") + LocalDate.now() + ".gpkg").also { b.db.file.copyTo(it, overwrite = true) }
+        }
+    }
+
+    suspend fun exportRefs(): File = withContext(Dispatchers.IO) {
+        val b = open()
+        File(File(context.cacheDir, "exports").apply { mkdirs() }, "listes_reference.csv").also { it.writeText("﻿" + b.db.exportRefsCsv()) }
+    }
+
+    suspend fun importRefs(uri: Uri): Int = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString().removePrefix("﻿") }
+            openLocked().db.importRefsCsv(text)
+        }
+    }
+
+    // ------------------------------------------------------------------ mesures
+
+    data class Measure(val label: String, val millis: Double, val target: Double?)
+
+    /**
+     * Mesures sur la base ouverte (à lancer sur le téléphone avec le jeu de test) :
+     * ouverture + index, affichage de l'emprise entière et d'une vue rapprochée, enregistrement d'un objet.
+     */
+    suspend fun benchmark(): List<Measure> = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val out = ArrayList<Measure>()
+            val b = openLocked()
+            val t0 = System.nanoTime()
+            b.engine.rebuild()
+            out += Measure("Construction des index (${DLayer.entries.sumOf { b.engine.count(it) }} objets)", ms(t0), null)
+            val ext = extent(b) ?: return@withContext out
+            val all = DLayer.entries.toSet()
+            var t = System.nanoTime()
+            val s1 = b.engine.scene(ext[0], ext[1], ext[2], ext[3], 12.0, all)
+            out += Measure("Vue d'ensemble z12, à froid (${s1.total} objets)", ms(t), 1000.0)
+            t = System.nanoTime(); b.engine.scene(ext[0], ext[1], ext[2], ext[3], 12.0, all)
+            out += Measure("Vue d'ensemble z12, en cache", ms(t), 16.0)
+            val cx = (ext[0] + ext[2]) / 2; val cy = (ext[1] + ext[3]) / 2
+            val dLon = 0.012; val dLat = 0.008 // ≈ un écran de téléphone au zoom 15
+            t = System.nanoTime()
+            val s2 = b.engine.scene(cx - dLon, cy - dLat, cx + dLon, cy + dLat, 15.5, all)
+            out += Measure("Vue rapprochée z15,5 avec parcelles, à froid (${s2.total} objets)", ms(t), 1000.0)
+            t = System.nanoTime(); b.engine.scene(cx - dLon, cy - dLat, cx + dLon, cy + dLat, 15.5, all)
+            out += Measure("Vue rapprochée z15,5, en cache", ms(t), 16.0)
+            val tr = b.db.query("troncon", listOf("libelle"), limit = 1).firstOrNull()
+            if (b.demo && tr != null) {
+                t = System.nanoTime()
+                val u = b.db.insert("desordre", mapOf("troncon_id" to tr.uuid, "description" to "Mesure (fictif)", "statut" to "OUVERT"), Geom.Point(Generator.X0, Generator.Y0))
+                out += Measure("Enregistrement d'un désordre", ms(t), 200.0)
+                b.db.softDelete("desordre", u)
+            }
+            out
+        }
+    }
+
+    private fun ms(t0: Long) = (System.nanoTime() - t0) / 1e6
+
+    /** Emprise (ouest, sud, est, nord) des tronçons, ou de toutes les couches à défaut. */
+    fun extent(b: OpenBase): DoubleArray? {
+        val boxes = listOf("troncon", "digue", "systeme_endiguement", "borne", "desordre").firstNotNullOfOrNull { t -> b.db.bboxes(t).second.takeIf { it.isNotEmpty() } } ?: return null
+        val minX = boxes.minOf { it.minX }; val minY = boxes.minOf { it.minY }; val maxX = boxes.maxOf { it.maxX }; val maxY = boxes.maxOf { it.maxY }
+        val sw = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(minX, minY)
+        val ne = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(maxX, maxY)
+        val nw = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(minX, maxY)
+        val se = fr.perso.debitsdoubsloue.digues.geo.Crs.lambert93.unproject(maxX, minY)
+        return doubleArrayOf(minOf(sw[0], nw[0]), minOf(sw[1], se[1]), maxOf(ne[0], se[0]), maxOf(ne[1], nw[1]))
+    }
+}

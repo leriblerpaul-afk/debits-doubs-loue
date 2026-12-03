@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Activé par : git config core.hooksPath tools/hooks
+exec "$(git rev-parse --show-toplevel)/tools/check_no_data.sh" --staged

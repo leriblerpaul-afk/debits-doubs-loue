@@ -33,6 +33,14 @@ class ArchiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     }
 }
 
+/** Sauvegarde locale quotidienne de la base Digues (7 jours conservés). */
+class DiguesBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        runCatching { applicationContext.app.digues.backup(keep = 7) }
+        return Result.success()
+    }
+}
+
 /** Statistiques : calcul initial puis recalcul mensuel (téléchargement incrémental des chroniques). */
 class StatsWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
@@ -94,6 +102,14 @@ object Workers {
                     .build(),
             )
         }
+        wm.enqueueUniquePeriodicWork(
+            "digues-backup",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<DiguesBackupWorker>(1, TimeUnit.DAYS)
+                .setConstraints(Constraints.Builder().setRequiresStorageNotLow(true).build())
+                .setInitialDelay(2, TimeUnit.HOURS)
+                .build(),
+        )
         wm.enqueueUniquePeriodicWork(
             "rain-prefetch",
             ExistingPeriodicWorkPolicy.UPDATE,

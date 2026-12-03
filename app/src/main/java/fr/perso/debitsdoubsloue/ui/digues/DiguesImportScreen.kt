@@ -1,0 +1,125 @@
+package fr.perso.debitsdoubsloue.ui.digues
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.perso.debitsdoubsloue.digues.io.Target
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiguesImportScreen(onBack: () -> Unit, vm: DiguesToolsViewModel = viewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.pick(uris) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Importer des couches") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
+            ui.busy?.let { Column(Modifier.padding(16.dp)) { Text(it); LinearProgressIndicator(Modifier.fillMaxWidth()) } }
+            ui.message?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+            DSection("1. Choisir les fichiers") {
+                Text(
+                    "Un GeoPackage (.gpkg), ou un shapefile : sélectionnez ensemble le .shp, le .dbf, le .prj (et le .cpg s'il existe), ou un .zip qui les contient. " +
+                        "Ordre conseillé : systèmes d'endiguement, puis digues, tronçons et enfin bornes (pour le rattachement automatique).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Button(onClick = { pick.launch(arrayOf("*/*")) }, enabled = ui.busy == null) { Text("Choisir…") }
+            }
+            if (ui.layers.isNotEmpty()) DSection("2. Couche à importer") {
+                ui.layers.forEach { l ->
+                    Row(Modifier.fillMaxWidth().clickable { vm.chooseLayer(l) }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = ui.layer === l, onClick = { vm.chooseLayer(l) })
+                        Column {
+                            Text(l.name, fontWeight = FontWeight.SemiBold)
+                            val kind = when { l.isPoint -> "points"; l.isLine -> "lignes"; l.isPolygon -> "polygones"; else -> "?" }
+                            Text("${l.features.size} $kind · ${l.fields.size} champs · " + (l.epsg?.let { "EPSG:$it" } ?: "projection inconnue"), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            val l = ui.layer; val m = ui.mapping
+            if (l != null && m != null) DSection("3. Correspondance des champs") {
+                Text("Type d'objet", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth()) {
+                    Target.entries.forEach { t -> FilterChip(selected = m.target == t, onClick = { vm.setTarget(t) }, label = { Text(t.label.substringBefore(' ').removeSuffix("s")) }, modifier = Modifier.padding(end = 4.dp)) }
+                }
+                FieldPicker("Nom (libellé)", l.fields, m.libelle) { vm.setMapping(m.copy(libelle = it)) }
+                FieldPicker("Identifiant d'origine", l.fields, m.code) { vm.setMapping(m.copy(code = it)) }
+                if (m.target != Target.SYSTEME) {
+                    val parent = when (m.target) { Target.DIGUE -> "Système d'endiguement (nom ou id)"; Target.TRONCON -> "Digue (nom ou id)"; else -> "Tronçon (nom ou id) — sinon le plus proche" }
+                    FieldPicker(parent, l.fields, m.parent) { vm.setMapping(m.copy(parent = it)) }
+                }
+                if (m.target == Target.BORNE) FieldPicker("PR (m) — sinon calculé", l.fields, m.pr) { vm.setMapping(m.copy(pr = it)) }
+                FieldPicker("Commentaire", l.fields, m.commentaire) { vm.setMapping(m.copy(commentaire = it)) }
+                Text("Les autres champs ne sont pas repris ; la géométrie est convertie en Lambert-93.", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = vm::runImport, enabled = ui.busy == null) { Text("Importer ${l.features.size} objets") }
+            }
+            ui.result?.let { r ->
+                DSection("Résultat") {
+                    Text("${r.imported} objets importés, ${r.linked} rattachés à leur parent.")
+                    r.warnings.take(20).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    OutlinedButton(onClick = onBack) { Text("Voir sur la carte") }
+                }
+            }
+            Spacer(Modifier.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun FieldPicker(label: String, fields: List<String>, value: String?, onChange: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
+        Box {
+            OutlinedButton(onClick = { open = true }) { Text(value ?: "(aucun)") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text("(aucun)") }, onClick = { onChange(null); open = false })
+                fields.forEach { f -> DropdownMenuItem(text = { Text(f) }, onClick = { onChange(f); open = false }) }
+            }
+        }
+    }
+}

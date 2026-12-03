@@ -142,6 +142,8 @@ object IgnTiles {
     private val pending = ConcurrentHashMap.newKeySet<String>()
     private val sem = Semaphore(6)
     @Volatile private var client: okhttp3.OkHttpClient? = null
+    /** Fond de carte hors ligne (MBTiles) consulté avant le réseau : (couche WMTS, z, x, y) → octets de la tuile. */
+    @Volatile var offline: ((String, Int, Int, Int) -> ByteArray?)? = null
 
     fun init(cacheDir: File) {
         if (client != null) return
@@ -166,6 +168,7 @@ object IgnTiles {
             try {
                 sem.withPermit {
                     val bmp = withContext(Dispatchers.IO) {
+                        offline?.invoke(layer.layer, z, x, y)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.let { return@withContext it }
                         val c = client ?: Network.client
                         c.newCall(Request.Builder().url(url(layer, z, x, y)).build()).execute().use { r ->
                             if (!r.isSuccessful) { lastError = "HTTP ${r.code}"; null }

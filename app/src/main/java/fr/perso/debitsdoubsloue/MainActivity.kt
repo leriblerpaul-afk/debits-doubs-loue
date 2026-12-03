@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Umbrella
+import androidx.compose.material.icons.outlined.Fence
 import fr.perso.debitsdoubsloue.ui.pluie.PluieScreen
 import androidx.compose.material.icons.outlined.Water
 import androidx.compose.material.icons.outlined.Warning
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
                     if (target != "crues") goTabSafe(nav, "crues")
                     nav.navigate(target) { launchSingleTop = true }
                 }
-                val showBar = route == "home" || route == "nappes" || route == "pluie" || route == "crues"
+                val showBar = route == "home" || route == "nappes" || route == "pluie" || route == "crues" || route == "digues"
                 fun goTab(r: String) = nav.navigate(r) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
@@ -101,6 +102,10 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = route == "pluie", onClick = { goTab("pluie") },
                                     icon = { Icon(Icons.Outlined.Umbrella, null) }, label = { Text("Pluie") },
+                                )
+                                NavigationBarItem(
+                                    selected = route == "digues", onClick = { goTab("digues") },
+                                    icon = { Icon(Icons.Outlined.Fence, null) }, label = { Text("Digues") },
                                 )
                             }
                         }
@@ -151,6 +156,16 @@ class MainActivity : ComponentActivity() {
                         composable("add") { AddStationScreen(onBack = { nav.popBackStack() }) }
                         composable("piezo_manage") { PiezoManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("piezo_add") }) }
                         composable("piezo_add") { PiezoAddScreen(onBack = { nav.popBackStack() }) }
+                        composable("digues") {
+                            fr.perso.debitsdoubsloue.ui.digues.DiguesScreen(
+                                onSettings = { nav.navigate("digues_settings") },
+                                onImport = { nav.navigate("digues_import") },
+                            )
+                        }
+                        composable("digues_settings") {
+                            fr.perso.debitsdoubsloue.ui.digues.DiguesSettingsScreen(onBack = { nav.popBackStack() }, onImport = { nav.navigate("digues_import") })
+                        }
+                        composable("digues_import") { fr.perso.debitsdoubsloue.ui.digues.DiguesImportScreen(onBack = { nav.popBackStack() }) }
                         composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
                     }
                 }
