@@ -108,6 +108,19 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
     val measurer = rememberTextMeasurer()
     val dark = isSystemInDarkTheme()
     val map = remember { MapState(6.0, 47.1, 9.0).apply { fitTop = 120 * density; fitBottom = 60 * density } }
+    // le point en cours de saisie reste visible au-dessus du formulaire (dans le tiers haut de la carte)
+    LaunchedEffect(tui.draft.geom, tui.mode) {
+        val g = tui.draft.geom
+        if (tui.mode != Mode.FORM || g == null || map.size.height == 0) return@LaunchedEffect
+        val c = g.bbox
+        val ll = terrain.toLonLat((c.minX + c.maxX) / 2, (c.minY + c.maxY) / 2)
+        if (map.zoom < 16.5) map.zoom = 17.5
+        val z = map.zoom
+        val py = fr.perso.debitsdoubsloue.ui.map.WebMercator.worldY(ll[1], z)
+        val wanted = map.size.height * 0.15 // position voulue du point depuis le haut
+        map.lon = ll[0]
+        map.lat = fr.perso.debitsdoubsloue.ui.map.WebMercator.lat(py + map.size.height / 2.0 - wanted, z)
+    }
     // cadrage demandé par le modèle (ouverture, bascule de base, après un import)
     LaunchedEffect(ui.fit?.first) {
         val e = ui.fit?.second ?: return@LaunchedEffect

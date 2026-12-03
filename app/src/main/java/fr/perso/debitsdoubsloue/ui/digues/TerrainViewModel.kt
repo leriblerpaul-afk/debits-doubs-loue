@@ -150,6 +150,7 @@ class TerrainViewModel(application: Application) : AndroidViewModel(application)
     /** 📍 : formulaire immédiat, point à ma position GPS (sinon croix au centre). */
     fun startPoint(centerLon: Double, centerLat: Double) {
         gestureAt = System.nanoTime()
+        dropUndo()
         val f = fix.value
         if (f != null) setPoint(toL93(f.lon, f.lat), "GPS", f.accuracy, Mode.FORM)
         else {
@@ -160,6 +161,7 @@ class TerrainViewModel(application: Application) : AndroidViewModel(application)
     /** Appui long sur la carte : point à cet endroit. */
     fun longPress(lon: Double, lat: Double) {
         gestureAt = System.nanoTime()
+        dropUndo()
         val keep = _ui.value.mode == Mode.FORM
         setPoint(toL93(lon, lat), "APPUI", null, Mode.FORM, keepDraft = keep)
     }
@@ -234,6 +236,7 @@ class TerrainViewModel(application: Application) : AndroidViewModel(application)
 
     fun openCamera(forMode: Mode) {
         gestureAt = System.nanoTime()
+        dropUndo()
         _ui.update { it.copy(mode = Mode.CAMERA, cameraFor = forMode) }
     }
 
@@ -322,7 +325,7 @@ class TerrainViewModel(application: Application) : AndroidViewModel(application)
             d.type?.let { t -> repo.recentTypes = listOf(t) + repo.recentTypes.filter { it != t } }
             _ui.update { it.copy(mode = Mode.NONE, draft = Draft(), duplicates = null, saved = saved, message = null) }
             undoJob?.cancel()
-            undoJob = viewModelScope.launch { delay(5000); _ui.update { it.copy(saved = null) } }
+            undoJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) { delay(5000); _ui.update { it.copy(saved = null) } }
             loadLists()
         }
     }
@@ -355,7 +358,11 @@ class TerrainViewModel(application: Application) : AndroidViewModel(application)
 
     // ------------------------------------------------------------------ fiche, modification
 
+    /** « Annuler » n'est proposé que juste après la saisie, tant qu'on ne fait rien d'autre. */
+    private fun dropUndo() { undoJob?.cancel(); _ui.update { it.copy(saved = null) } }
+
     fun openSheet(uuid: String) = viewModelScope.launch {
+        dropUndo()
         val sheet = repo.read { b -> buildSheet(b.editor, b.db, uuid) } ?: return@launch
         _ui.update { it.copy(sheet = sheet, confirmDelete = false, statusEdit = false) }
     }

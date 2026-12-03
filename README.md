@@ -53,6 +53,15 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   **hors ligne** (MBTiles), sauvegarde quotidienne (7 jours), export `.gpkg`. Jeu de test **fictif**
   (rivière inventée) et mesures de performance intégrées. Les vraies données restent sur le téléphone :
   **jamais dans ce dépôt** (garde-fou `tools/check_no_data.sh`, CI et hook pre-commit).
+- **Digues : saisie sur le terrain** (v2.1) : boutons **📷 Photo** (appareil photo intégré) et **📍 Point**
+  (ma position GPS, croix au centre de la carte, appui long, ou objet linéaire début → fin). Aimantation sur le
+  tronçon le plus proche (PR, borne de référence amont/aval + distance, côté Rivière/Terre proposé). Formulaire
+  rapide au toucher : catégorie SIRS, type filtré (récents et fréquents en tête, recherche par mot), position,
+  côté, **urgence 0-1-2-3** (codes SIRS `RefUrgence`), origine, description (clavier ou dictée), photos.
+  Fiche désordre : frise des observations avec photos, **nouvelle observation**, modifier, déplacer, statut
+  (clore = date de fin), historique, suppression logique. Doublon probable (même type à moins de 15 m),
+  liste « À compléter », filtres « clos » et « à vérifier », « Annuler » pendant 5 s. Import des désordres
+  (fichiers du Syndicat, codes SIRS vérifiés). Fonctionne hors réseau.
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.
