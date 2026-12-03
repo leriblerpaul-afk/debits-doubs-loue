@@ -62,6 +62,22 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
 - **En arrière-plan** : archivage des mesures (au-delà des 30 jours de Hub'Eau) et recalcul mensuel
   des statistiques.
 
+## Module Digues : mesures de performance (jeu de test fictif)
+
+Jeu fictif : 50 km de digues, 572 bornes, 2 000 désordres, ~3 000 observations, 5 000 photos, 30 000 parcelles
+(fichier GeoPackage de 15,7 Mo). Mesures sur la machine d'intégration continue (indicatif, ce n'est pas un téléphone) :
+
+| Mesure | CI (JVM) | Objectif |
+|---|---|---|
+| Index spatiaux (37 598 objets) | 94 ms | — |
+| Vue d'ensemble z12, à froid (≈ 2 000 objets) | 45 ms | < 1 s |
+| Vue d'ensemble, en cache | 1,5 ms | < 16 ms (60 i/s) |
+| Vue rapprochée z15,5 avec parcelles, à froid (≈ 1 100 objets) | 18 ms | < 1 s |
+| Vue rapprochée, en cache | 0,6 ms | < 16 ms |
+| Enregistrement d'un désordre | 0,3 ms | < 200 ms |
+
+**Sur téléphone** : Digues → ⚙ → « Jeu de test fictif » → « Mesurer » (résultats à reporter ici).
+
 ## 1. Installer l'appli sur le téléphone
 
 1. Sur le téléphone, ouvrez la page **Releases** du dépôt (public, aucune connexion nécessaire) :
