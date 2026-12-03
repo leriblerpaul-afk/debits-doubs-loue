@@ -385,8 +385,8 @@ class AppScreenshotTest {
         waitText("Classe SIRS")
         clickText("Ouvrage hydraulique associé")
         waitText("Clapet")
-        clickText("Clapet")
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("n°", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("Clapet").onFirst().performScrollTo().performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Clapet RG", substring = true).fetchSemanticsNodes().isNotEmpty() }
         Thread.sleep(800); rule.waitForIdle()
         shot("70_singularite_formulaire")
         clickText("Enregistrer", last = true)

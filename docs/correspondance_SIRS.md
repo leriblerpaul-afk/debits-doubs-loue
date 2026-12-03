@@ -136,6 +136,28 @@ SIRS dans `classe` et le type pris dans la liste SIRS correspondante :
 | `OuvrageTelecomEnergie` | `RefOuvrageTelecomEnergie` |
 | `OuvrageParticulier` (dont échelles limnimétriques) | `RefOuvrageParticulier` |
 
+### Import des singularités
+
+Colonnes reconnues : `libelle`, `classe` (code `LocalClasseSingularite`, ex. `OuvrageHydrauliqueAssocie`), `type`
+(code de la liste SIRS de la classe : `RefOuvrageHydrauliqueAssocie`…, les échelles limnimétriques étant le type 5 de
+`RefOuvrageParticulier`), `cote`, `position`, `description`, `troncon`, `pr_debut`, `largeur`, `diametre`, `date_debut`,
+`date_fin`, `a_verifier`. Les autres colonnes (`commune`, `cours_eau`, `acces`, `ancien_code_systeme`, `num_source`,
+`couche_source`…) vont dans la description. Libellé proposé à la saisie : « type + digue + n° suivant » (« Clapet Petit-Noir n°3 »).
+
+### Ré-import par uuid
+
+Un fichier exporté par l'appli puis corrigé dans QGIS garde la colonne `uuid` : les objets retrouvés sont **mis à jour**
+(seulement les champs présents dans le fichier, repérage recalculé), les autres sont créés. Avant d'appliquer, l'appli
+affiche « N modifiés, M nouveaux, 0 supprimé » (essai à blanc annulé). Rien n'est jamais supprimé par un import. Pour les
+désordres, la mise à jour porte sur le désordre ; les observations s'ajoutent sur le terrain. Tronçons ou bornes
+ré-importés : PR et bornes de référence de tous les objets rattachés sont recalculés.
+
+### Export pour QGIS
+
+ZIP : `terrain_AAAA-MM-JJ.gpkg` + `photos/`. Dans le GeoPackage exporté (la base de travail n'est pas modifiée) :
+colonnes `*_libelle` à côté de chaque code SIRS, `urgence_niveau` (0 à 3), `uuid`, chemins relatifs des photos, et la vue
+`desordre_derniere_observation` (désordre + sa dernière observation, nombre d'observations, dernière photo, tronçon).
+
 ## Tronçons
 
 | SIRS `TronconDigue` | Appli `troncon` | Liste |

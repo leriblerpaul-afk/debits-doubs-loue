@@ -76,8 +76,10 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   UrgenceScale 0-3 ↔ RefUrgence, TerrainEditor = créer/observation/photo/déplacer/statut/suppression/undo/doublons/à compléter,
   PhotoStore 2048 px q80 + mini 256, PositionSource = LocationManager + boussole), `io/DesordreImport`, UI `TerrainViewModel` +
   `TerrainPanels` (CameraX LifecycleCameraController). Schéma GPKG v2 (migration : ajout de colonnes manquantes). Carte mise à
-  jour par `LayerEngine.touch()` (sans reconstruire). Reste v2.2 : singularités, bornes, ré-import par uuid, export enrichi
-  (`*_libelle`, vue `desordre_derniere_observation`).
+  jour par `LayerEngine.touch()` (sans reconstruire).
+  v2.2 : singularités (DLayer.SINGULARITE, `io/SingulariteImport`, libellé auto `nextLibelle`), bornes (`createBorne`,
+  `recomputeTroncon`), ré-import par uuid (`ImportSupport`, `TerrainDb.update(skipIfUnchanged)`, aperçu `Importer.preview` =
+  `db.dryRun`), export ZIP (`io/GpkgExport` : *_libelle, urgence_niveau, vue desordre_derniere_observation, sur la copie).
   Étapes suivantes : v2.1 visites/saisie photo/GPS, v2.2 VTA/exports/PDF, v2.3 documents/cadastre,
   v2.4 présenter 3 options de synchro et ATTENDRE le choix, v2.5 GNSS BT. Licence : proposée (GPL-3.0 ou
   EUPL-1.2), ne pas ajouter LICENSE avant validation.

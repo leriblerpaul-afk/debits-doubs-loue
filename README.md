@@ -62,6 +62,12 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   (clore = date de fin), historique, suppression logique. Doublon probable (même type à moins de 15 m),
   liste « À compléter », filtres « clos » et « à vérifier », « Annuler » pendant 5 s. Import des désordres
   (fichiers du Syndicat, codes SIRS vérifiés). Fonctionne hors réseau.
+- **Digues v2.2** : **singularités** (réseaux, vannes et clapets, buses, poteaux, échelles limnimétriques… classes et
+  types SIRS, libellé proposé « Clapet Petit-Noir n°3 », photos) et **bornes** (PR calculé, borne fictive ; les bornes
+  de référence des objets du tronçon sont recalculées). Import des singularités. **Ré-import par uuid** d'un fichier
+  corrigé dans QGIS, avec aperçu « modifiés / nouveaux / supprimés ». **Export ZIP** (GeoPackage + photos, libellés
+  lisibles à côté des codes SIRS, vue `desordre_derniere_observation`). Attributs des systèmes, digues et tronçons
+  modifiables ; photos : légende, côté, orientation, retrait.
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.
