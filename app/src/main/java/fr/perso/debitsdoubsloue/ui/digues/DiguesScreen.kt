@@ -152,7 +152,11 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                 val p = map.projector()
                 val o = p.toScreen(lon, lat)
                 val f = hitTest(p, ui.scene, o.x, o.y, 22 * density)
-                if (f?.layer == DLayer.DESORDRE) { vm.highlight(f); terrain.openSheet(f.uuid) } else { terrain.closeSheet(); vm.select(f) }
+                when (f?.layer) {
+                    DLayer.DESORDRE -> { vm.highlight(f); terrain.openSheet(f.uuid) }
+                    DLayer.SINGULARITE, DLayer.BORNE -> { vm.highlight(f); terrain.openObjectSheet(f.layer.table, f.uuid) }
+                    else -> { terrain.closeSheet(); vm.select(f) }
+                }
                 showLayers = false
             }
         },
@@ -295,7 +299,14 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                 }
             }
         }
-        ui.fiche?.let { f -> if (tui.mode == Mode.NONE) FicheCard(f, onClose = { vm.select(null) }, modifier = Modifier.align(Alignment.BottomCenter)) }
+        ui.fiche?.let { f ->
+            if (tui.mode == Mode.NONE) {
+                val ae = ui.attrEdit
+                if (ae != null) AttrEditCard(ae, vm, Modifier.align(Alignment.BottomCenter))
+                else FicheCard(f, onClose = { vm.select(null) }, modifier = Modifier.align(Alignment.BottomCenter),
+                    onEdit = if (f.layer in listOf(DLayer.SYSTEME, DLayer.DIGUE, DLayer.TRONCON)) ({ vm.startAttrEdit() }) else null)
+            }
+        }
         TerrainLayer(terrain, tui, lists, fix, map, ui, onFabPhoto = { withPerms(true) { terrain.openCamera(Mode.NONE) } }, onFabPoint = { withPerms(false) { terrain.startPoint(map.lon, map.lat) } }, onDeselect = { vm.highlight(null) })
         if (map.zoom < 12 && !ui.empty && (ui.counts[DLayer.DESORDRE] ?: 0) > 0 && ui.fiche == null && tui.mode == Mode.NONE && tui.sheet == null) {
             Text(
@@ -437,8 +448,39 @@ private fun LayersPanel(ui: DiguesUi, vm: DiguesViewModel, onFit: () -> Unit, on
     }
 }
 
+/** Attributs d'un système, d'une digue ou d'un tronçon (la géométrie se modifie dans QGIS puis se ré-importe). */
 @Composable
-private fun FicheCard(f: Fiche, onClose: () -> Unit, modifier: Modifier) {
+private fun AttrEditCard(ae: AttrEdit, vm: DiguesViewModel, modifier: Modifier) {
+    Card(modifier.padding(8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(12.dp).heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Modifier : ${ae.layer.one}", style = MaterialTheme.typography.titleMedium, color = Charte.Marine, fontWeight = FontWeight.Bold)
+            OutlinedTextField(ae.libelle, { t -> vm.editAttr { it.copy(libelle = t) } }, label = { Text("Libellé") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(ae.commentaire, { t -> vm.editAttr { it.copy(commentaire = t) } }, label = { Text("Commentaire") }, modifier = Modifier.fillMaxWidth())
+            if (ae.layer == DLayer.TRONCON) {
+                listOf(Triple("Type de tronçon", ae.typeTroncon, "RefTypeTroncon"), Triple("Typologie", ae.typologie, "RefTypologieTroncon"), Triple("Rive", ae.rive, "RefRive")).forEach { (label, value, liste) ->
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = Charte.Canard)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (ae.lists[liste] ?: emptyList()).forEach { r ->
+                            FilterChip(selected = value == r.code, onClick = {
+                                vm.editAttr { a -> val v = if (value == r.code) null else r.code; when (liste) { "RefTypeTroncon" -> a.copy(typeTroncon = v); "RefTypologieTroncon" -> a.copy(typologie = v); else -> a.copy(rive = v) } }
+                            }, label = { Text(r.libelle) })
+                        }
+                    }
+                }
+                Text("La rive sert à proposer le côté (Rivière / Terre) lors des saisies.", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("La géométrie se modifie dans QGIS (export ZIP), puis se ré-importe : l'objet est mis à jour grâce à son uuid.", style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(onClick = vm::cancelAttrEdit) { Text("Annuler") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = vm::saveAttrEdit) { Text("Enregistrer") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FicheCard(f: Fiche, onClose: () -> Unit, modifier: Modifier, onEdit: (() -> Unit)? = null) {
     Card(modifier.padding(8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -448,6 +490,7 @@ private fun FicheCard(f: Fiche, onClose: () -> Unit, modifier: Modifier) {
                 }
                 IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Fermer la fiche") }
             }
+            onEdit?.let { OutlinedButton(onClick = it) { Text("Modifier les attributs") } }
             Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                 f.rows.forEach { r ->
                     Row(Modifier.padding(vertical = 2.dp)) {

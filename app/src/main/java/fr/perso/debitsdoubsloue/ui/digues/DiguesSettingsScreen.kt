@@ -127,12 +127,13 @@ fun DiguesSettingsScreen(onBack: () -> Unit, onImport: () -> Unit, vm: DiguesToo
             DSection("Données") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onImport, enabled = !ui.demo) { Text("Importer des couches") }
-                    OutlinedButton(onClick = { vm.exportDb(ctx) }) { Text("Exporter (.gpkg)") }
+                    OutlinedButton(onClick = { vm.exportDb(ctx) }) { Text("Exporter (ZIP)") }
                 }
                 Note(
                     if (ui.demo) "Passez sur « Données de travail » pour importer vos couches."
                     else "Import : GeoPackage (.gpkg) ou shapefile (.shp + .dbf + .prj, ou .zip), en Lambert-93, CC46-50 ou WGS84. " +
-                        "Export : le fichier GeoPackage complet (Lambert-93), à ouvrir directement dans QGIS.",
+                        "Export : un ZIP avec le GeoPackage (Lambert-93, codes SIRS + libellés lisibles, uuid, vue « dernière observation ») et les photos, à ouvrir dans QGIS. " +
+                        "Corrigé dans QGIS, il se ré-importe : les objets existants sont mis à jour grâce à leur uuid.",
                 )
             }
             if (!ui.demo) DSection("Annuler un import") {

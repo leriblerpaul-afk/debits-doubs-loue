@@ -38,6 +38,16 @@ import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Agriculture
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Plumbing
+import androidx.compose.material.icons.outlined.Water
+import androidx.compose.material.icons.outlined.ElectricalServices
+import androidx.compose.material.icons.outlined.Cable
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.AddRoad
+import androidx.compose.material.icons.outlined.HomeWork
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -49,6 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -189,7 +200,11 @@ fun DesordreForm(vm: TerrainViewModel, ui: TerrainUi, lists: Lists, fix: Fix?, m
     Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Text(if (editing) "Modifier le désordre" else "Nouveau désordre", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Charte.Marine, modifier = Modifier.weight(1f))
+                val what = when (d.kind) { "SINGULARITE" -> "singularité"; "BORNE" -> "borne"; else -> "désordre" }
+                Text(
+                    if (editing) "Modifier : $what" else when (d.kind) { "SINGULARITE" -> "Nouvelle singularité"; "BORNE" -> "Nouvelle borne"; else -> "Nouveau désordre" },
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Charte.Marine, modifier = Modifier.weight(1f),
+                )
                 IconButton(onClick = vm::cancel) { Icon(Icons.Outlined.Close, "Fermer sans enregistrer") }
             }
             // position et repérage
@@ -202,14 +217,24 @@ fun DesordreForm(vm: TerrainViewModel, ui: TerrainUi, lists: Lists, fix: Fix?, m
                 where + " · " + (d.repere?.label() ?: "aucun tronçon proche (non rattaché)"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!editing) androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                listOf("DESORDRE" to "Désordre", "SINGULARITE" to "Singularité", "BORNE" to "Borne").forEachIndexed { i, (k, l) ->
+                    SegmentedButton(
+                        selected = d.kind == k, onClick = { vm.setKind(k) },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3), modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text(l) }
+                }
+            }
             if (!editing) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = vm::useCross) { Text("Croix") }
                 TextButton(onClick = vm::placeAtGps, enabled = fix != null) { Text("GPS") }
-                TextButton(onClick = { vm.startLine() }) { Text("Linéaire…") }
+                if (d.kind != "BORNE") TextButton(onClick = { vm.startLine() }) { Text("Linéaire…") }
             }
         }
         HorizontalDivider()
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        if (d.kind == "SINGULARITE") { SingulariteBody(vm, d, lists, Modifier.weight(1f, fill = false)) }
+        else if (d.kind == "BORNE") { BorneBody(vm, d, Modifier.weight(1f, fill = false)) }
+        else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Label("Catégorie")
             Choices(lists.categories.map { it.code to (catShort[it.code] ?: it.libelle) }, d.categorie, big = true) { c ->
                 vm.edit { it.copy(categorie = c, type = if (c != null && lists.types.firstOrNull { t -> t.code == it.type }?.parent != c) null else it.type) }
@@ -270,13 +295,90 @@ fun DesordreForm(vm: TerrainViewModel, ui: TerrainUi, lists: Lists, fix: Fix?, m
         }
         ui.duplicates?.let { dups -> DuplicateCard(vm, dups, d) }
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-            if (d.categorie == null && !editing) Text("Choisissez au moins la catégorie", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            val ready = editing || when (d.kind) { "SINGULARITE" -> d.classe != null; "BORNE" -> true; else -> d.categorie != null }
+            if (!ready) Text(if (d.kind == "SINGULARITE") "Choisissez au moins la classe" else "Choisissez au moins la catégorie", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             else Spacer(Modifier.weight(1f))
             Button(
-                onClick = { vm.save() }, enabled = (d.categorie != null || editing) && ui.duplicates == null,
+                onClick = { vm.save() }, enabled = ready && ui.duplicates == null,
                 modifier = Modifier.height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Charte.Marine),
             ) { Text("Enregistrer", fontSize = 18.sp) }
         }
+    }
+}
+
+/** Icônes des classes de singularité (gros boutons). */
+private fun classIcon(c: String) = when (c) {
+    "OuvrageFranchissement" -> Icons.Outlined.Agriculture
+    "OuvrageHydrauliqueAssocie" -> Icons.Outlined.Tune
+    "ReseauHydrauliqueFerme" -> Icons.Outlined.Plumbing
+    "ReseauHydrauliqueCielOuvert" -> Icons.Outlined.Water
+    "OuvrageTelecomEnergie" -> Icons.Outlined.ElectricalServices
+    "ReseauTelecomEnergie" -> Icons.Outlined.Cable
+    "EchelleLimnimetrique" -> Icons.Outlined.Straighten
+    "VoieAcces", "VoieDigue", "OuvrageVoirie" -> Icons.Outlined.AddRoad
+    "OuvrageParticulier" -> Icons.Outlined.HomeWork
+    else -> Icons.Outlined.Category
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SingulariteBody(vm: TerrainViewModel, d: Draft, lists: Lists, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        Label("Classe SIRS")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            lists.classes.forEach { c ->
+                val sel = d.classe == c.code
+                Column(
+                    Modifier.width(104.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) Charte.Marine else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { vm.chooseClasse(if (sel) null else c.code) }.padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(classIcon(c.code), null, tint = if (sel) Color.White else Charte.Marine, modifier = Modifier.size(28.dp))
+                    Text(c.libelle.substringBefore(" (").take(34), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 3,
+                        color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        val types = vm.singTypes(d.classe)
+        if (types.isNotEmpty()) {
+            Label("Type")
+            Choices(types.map { it.code to it.libelle }, d.stype) { t -> vm.chooseSType(t) }
+        }
+        Label("Libellé" + if (d.libelleAuto && d.editing == null) " (proposé)" else "")
+        OutlinedTextField(d.libelle, { t -> vm.edit { it.copy(libelle = t, libelleAuto = false) } }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Label("Côté")
+        Choices(lists.cotes.filter { it.code in cotesRapides }.sortedBy { cotesRapides.indexOf(it.code) }.map { it.code to it.libelle.replace("Deux côtés de la digue", "Deux côtés") }, d.cote, big = true) { c -> vm.edit { it.copy(cote = c) } }
+        Label("Position")
+        Choices(lists.positions.filter { it.code in positionsRapides }.sortedBy { positionsRapides.indexOf(it.code) }.map { it.code to it.libelle }, d.position) { p -> vm.edit { it.copy(position = p) } }
+        Label("Description")
+        OutlinedTextField(d.description, { t -> vm.edit { it.copy(description = t) } }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        Label("Dimensions (m)")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(d.largeur, { t -> vm.edit { it.copy(largeur = t) } }, label = { Text("Largeur") }, modifier = Modifier.weight(1f), singleLine = true)
+            OutlinedTextField(d.diametre, { t -> vm.edit { it.copy(diametre = t) } }, label = { Text("Diamètre") }, modifier = Modifier.weight(1f), singleLine = true)
+        }
+        Label("Photos (facultatives)")
+        PhotoRow(vm, d)
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun BorneBody(vm: TerrainViewModel, d: Draft, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        Label("Libellé")
+        OutlinedTextField(d.libelle, { t -> vm.edit { it.copy(libelle = t, libelleAuto = false) } }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Label("PR (m) — calculé, modifiable")
+        OutlinedTextField(d.prText, { t -> vm.edit { it.copy(prText = t) } }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp).clickable { vm.edit { it.copy(fictive = !it.fictive) } }) {
+            androidx.compose.material3.Switch(checked = d.fictive, onCheckedChange = { f -> vm.edit { it.copy(fictive = f) } })
+            Spacer(Modifier.width(10.dp))
+            Text("Borne fictive (repère sans borne physique)")
+        }
+        Text(
+            "Après l'enregistrement, les bornes de référence (amont/aval + distance) des désordres et singularités du tronçon sont recalculées.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp),
+        )
     }
 }
 
@@ -360,7 +462,7 @@ fun ObservationForm(vm: TerrainViewModel, ui: TerrainUi, lists: Lists, modifier:
 @Composable
 fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lists: Lists, modifier: Modifier = Modifier) {
     val base = vm.repo.base.value ?: return
-    var full by remember { mutableStateOf<String?>(null) }
+    val isDes = s.table == "desordre"
     Card(modifier.padding(8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.Top) {
@@ -371,16 +473,17 @@ fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lis
                 IconButton(onClick = vm::closeSheet) { Icon(Icons.Outlined.Close, "Fermer la fiche") }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Badge(s.statutLabel, if (s.statut == "CLOS") Color(0xFF616161) else Charte.Vert.copy(red = 0.35f))
+                if (isDes) Badge(s.statutLabel, if (s.statut == "CLOS") Color(0xFF616161) else Charte.Vert.copy(red = 0.35f))
                 if (s.missing.isNotEmpty()) Badge("À compléter : " + s.missing.joinToString(", "), Color(0xFFE65100))
                 if (s.aVerifier != null) Badge("À vérifier", Color(0xFFC62828))
             }
             s.repere?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) } ?: Text("Non rattaché à un tronçon", style = MaterialTheme.typography.bodySmall, color = Color(0xFFC62828))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                Button(onClick = vm::startObservation) { Text("+ Observation") }
+                if (isDes) Button(onClick = vm::startObservation) { Text("+ Observation") }
                 OutlinedButton(onClick = vm::startEdit) { Text("Modifier") }
                 OutlinedButton(onClick = vm::startMove) { Text("Déplacer") }
-                OutlinedButton(onClick = vm::toggleStatusEdit) { Text("Statut") }
+                if (s.table != "borne") OutlinedButton(onClick = vm::openCameraForSheet) { Icon(Icons.Outlined.AddAPhoto, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Photo") }
+                if (isDes) OutlinedButton(onClick = vm::toggleStatusEdit) { Text("Statut") }
                 OutlinedButton(onClick = vm::showHistory) { Text("Historique") }
                 if (vm.canDelete()) OutlinedButton(onClick = { vm.askDelete(true) }) { Text("Supprimer") }
             }
@@ -399,7 +502,7 @@ fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lis
             }
             if (ui.confirmDelete) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Column(Modifier.padding(10.dp)) {
-                    Text("Supprimer ce désordre ? Il restera dans la base, marqué supprimé, et la suppression sera tracée.", color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                    Text("Supprimer cet objet ? Il restera dans la base, marqué supprimé, et la suppression sera tracée.", color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                     Row {
                         TextButton(onClick = { vm.askDelete(false) }) { Text("Non") }
                         Spacer(Modifier.weight(1f))
@@ -413,7 +516,10 @@ fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lis
                     Text(r.value, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Text("Observations (${s.observations.size})", style = MaterialTheme.typography.titleSmall, color = Charte.Marine, modifier = Modifier.padding(top = 8.dp))
+            if (!isDes && s.photos.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                s.photos.forEach { p -> Thumb(base.photos.thumb(p.chemin), 84) { vm.showPhoto(p) } }
+            }
+            if (isDes) Text("Observations (${s.observations.size})", style = MaterialTheme.typography.titleSmall, color = Charte.Marine, modifier = Modifier.padding(top = 8.dp))
             // frise chronologique : la plus récente en haut, photos côte à côte
             s.observations.forEach { o ->
                 Row(Modifier.padding(vertical = 4.dp)) {
@@ -424,7 +530,7 @@ fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lis
                         Text(o.date, style = MaterialTheme.typography.labelLarge)
                         if (o.label.isNotBlank()) Text(o.label, style = MaterialTheme.typography.bodySmall)
                         if (o.photos.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            o.photos.forEach { p -> Thumb(base.photos.thumb(p), 84) { full = p } }
+                            o.photos.forEach { p -> Thumb(base.photos.thumb(p.chemin), 84) { vm.showPhoto(p) } }
                         }
                     }
                 }
@@ -440,10 +546,38 @@ fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lis
             }
         }
     }
-    full?.let { p ->
-        Box(Modifier.fillMaxSize().background(Color.Black).clickable { full = null }) {
-            Thumb(base.photos.file(p), 400)
-            Text("Toucher pour fermer", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))
+    ui.photo?.let { p -> PhotoViewer(vm, p, lists, base.photos.file(p.chemin)) }
+}
+
+/** Photo en grand : légende, côté, orientation modifiables ; retirer (suppression logique). */
+@Composable
+private fun PhotoViewer(vm: TerrainViewModel, p: PhotoRef, lists: Lists, file: File) {
+    var legende by remember(p.uuid) { mutableStateOf(p.legende ?: "") }
+    var cote by remember(p.uuid) { mutableStateOf(p.cote) }
+    var orientation by remember(p.uuid) { mutableStateOf(p.orientation) }
+    var confirm by remember(p.uuid) { mutableStateOf(false) }
+    Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp), colors = CardDefaults.cardColors(containerColor = Color.Black)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Photo", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { vm.showPhoto(null) }) { Icon(Icons.Outlined.Close, "Fermer la photo", tint = Color.White) }
+            }
+            Box(Modifier.fillMaxWidth().height(320.dp)) { Thumb(file, 360) }
+            Card(Modifier.padding(top = 8.dp)) {
+                Column(Modifier.padding(10.dp)) {
+                    OutlinedTextField(legende, { legende = it }, label = { Text("Légende") }, modifier = Modifier.fillMaxWidth())
+                    Label("Côté")
+                    Choices(lists.cotes.filter { it.code in cotesRapides }.map { it.code to it.libelle.replace("Deux côtés de la digue", "Deux côtés") }, cote) { cote = it }
+                    Label("Orientation")
+                    Choices(lists.orientations.filter { it.code != "99" }.map { it.code to it.libelle }, orientation) { orientation = it }
+                    Row(Modifier.padding(top = 8.dp)) {
+                        if (!confirm) TextButton(onClick = { confirm = true }) { Text("Retirer la photo", color = MaterialTheme.colorScheme.error) }
+                        else TextButton(onClick = { vm.removePhoto(p) }) { Text("Confirmer le retrait", color = MaterialTheme.colorScheme.error) }
+                        Spacer(Modifier.weight(1f))
+                        Button(onClick = { vm.updatePhoto(p, legende, cote, orientation) }) { Text("Enregistrer") }
+                    }
+                }
+            }
         }
     }
 }

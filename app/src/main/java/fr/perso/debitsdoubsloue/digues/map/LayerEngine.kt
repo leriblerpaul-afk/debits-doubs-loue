@@ -15,6 +15,7 @@ enum class DLayer(val table: String, val label: String, val one: String, val min
     DIGUE("digue", "Digues", "Digue", 9.0, listOf("libelle")),
     TRONCON("troncon", "Tronçons", "Tronçon de gestion", 9.0, listOf("libelle")),
     BORNE("borne", "Bornes", "Borne", 14.0, listOf("libelle", "pr")),
+    SINGULARITE("singularite", "Singularités", "Singularité", 13.0, listOf("classe", "type", "libelle", "a_verifier")),
     DESORDRE("desordre", "Désordres", "Désordre", 12.0, listOf("statut", "type", "a_verifier")),
     PHOTO("photo", "Photos", "Photo", 16.0, listOf("azimut")),
 }

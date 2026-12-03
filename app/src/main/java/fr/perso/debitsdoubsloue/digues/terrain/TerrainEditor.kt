@@ -125,6 +125,7 @@ class TerrainEditor(val db: TerrainDb) {
 
     /** Déplace un objet : géométrie, tronçon, PR et borne recalculés ; la position d'origine reste dans le journal. */
     fun move(table: String, uuid: String, geom: Geom, snap: Boolean = true) {
+        if (table == "borne" && geom is Geom.Point) return moveBorne(uuid, geom)
         val cols = if (snap && snapDistance > 0 && table != "borne") reperage().columns(geom, snapDistance).first.ifEmpty { Reperage.emptyCols } else emptyMap()
         db.update(table, uuid, cols, geom, operation = "déplacement")
     }
@@ -140,7 +141,9 @@ class TerrainEditor(val db: TerrainDb) {
     /** Suppression logique (l'objet reste dans la base, marqué supprimé, et c'est tracé). */
     fun delete(table: String, uuid: String, r: Role = role) {
         check(canDelete(r)) { "Suppression réservée au référent." }
+        val troncon = if (table == "borne") db.query("borne", listOf("troncon_id"), "uuid=?", arrayOf(uuid)).firstOrNull()?.str("troncon_id") else null
         db.softDelete(table, uuid)
+        if (troncon != null) { invalidate(); recomputeTroncon(troncon) }
     }
 
     /** « Annuler » juste après une saisie : tout ce qui vient d'être créé est retiré (suppression logique). */
@@ -148,6 +151,115 @@ class TerrainEditor(val db: TerrainDb) {
         s.photoUuids.forEach { db.softDelete("photo", it, "annulation saisie") }
         db.softDelete("observation", s.observationUuid, "annulation saisie")
         db.softDelete("desordre", s.desordreUuid, "annulation saisie")
+    }
+
+    // ------------------------------------------------------------------ singularités
+
+    /** Crée une singularité (réseau, ouvrage…) ; photos rattachées directement à l'objet. */
+    fun createSingularite(values: Map<String, Any?>, geom: Geom, photos: List<PhotoInput> = emptyList(), snap: Boolean = true): String = db.tx {
+        val cols = if (snap && snapDistance > 0) reperage().columns(geom, snapDistance).first else emptyMap()
+        val v = HashMap<String, Any?>(cols)
+        v["date_debut"] = today()
+        values.forEach { (k, x) -> if (x != null || k !in v) v[k] = x }
+        val u = db.insert("singularite", v, geom)
+        photos.forEach { addPhoto(it, null, "singularite", u) }
+        u
+    }
+
+    /** Liste SIRS des types d'une classe de singularité (les échelles limnimétriques sont des « ouvrages particuliers »). */
+    fun typeList(classe: String?): String? = when (classe) {
+        null -> null
+        "EchelleLimnimetrique" -> "RefOuvrageParticulier"
+        else -> fr.perso.debitsdoubsloue.digues.data.Schema.singulariteTypes[classe]
+    }
+
+    /**
+     * Libellé proposé : type (ou classe) + digue + numéro suivant, par ex. « Clapet Petit-Noir n°3 ».
+     * La digue est celle du tronçon le plus proche ; à défaut, le nom du tronçon.
+     */
+    fun nextLibelle(classe: String?, type: String?, geom: Geom?): String {
+        val base = typeList(classe)?.let { l -> type?.let { t -> db.refs(l, false).firstOrNull { it.code == t }?.libelle } }
+            ?: classe?.let { c -> db.refs("LocalClasseSingularite", false).firstOrNull { it.code == c }?.libelle } ?: "Singularité"
+        val short = base.substringBefore(" (").substringBefore(",").trim()
+        val c = geom?.bbox
+        val r = c?.let { repere((it.minX + it.maxX) / 2, (it.minY + it.maxY) / 2, maxOf(snapDistance, 50.0)) }
+        val digueId = r?.let { db.query("troncon", listOf("digue_id"), "uuid=?", arrayOf(it.tronconUuid)).firstOrNull()?.str("digue_id") }
+        val digue = digueId?.let { db.query("digue", listOf("libelle"), "uuid=?", arrayOf(it)).firstOrNull()?.str("libelle") }
+            ?.replace(Regex("^(digue|levée|levee)\\s+(du |de la |de l'|des |de |d')?", RegexOption.IGNORE_CASE), "")?.trim()?.ifEmpty { null }
+        val place = digue ?: r?.tronconLibelle
+        // numéro suivant parmi les singularités de même type (ou classe) sur la même digue / le même tronçon
+        val troncons = digueId?.let { d -> db.query("troncon", emptyList(), "supprime=0 AND digue_id=?", arrayOf(d)).map { it.uuid } } ?: listOfNotNull(r?.tronconUuid)
+        val same = if (troncons.isEmpty()) 0 else db.db.rawQuery(
+            "SELECT COUNT(*) FROM singularite WHERE supprime=0 AND ${if (type != null) "type=?" else "classe=?"} AND troncon_id IN (${troncons.joinToString(",") { "?" }})",
+            (listOf(type ?: classe ?: "") + troncons).toTypedArray(),
+        ).use { it.moveToFirst(); it.getInt(0) }
+        return listOfNotNull(short, place).joinToString(" ") + " n°${same + 1}"
+    }
+
+    // ------------------------------------------------------------------ bornes
+
+    /**
+     * Crée une borne : rattachée au tronçon le plus proche, PR calculé (ou imposé) ;
+     * puis les bornes de référence des objets du tronçon sont recalculées.
+     */
+    fun createBorne(libelle: String?, geom: Geom.Point, pr: Double? = null, fictive: Boolean = false): String = db.tx {
+        val r = repere(geom.x, geom.y, maxOf(snapDistance, 50.0))
+        val u = db.insert("borne", mapOf("libelle" to libelle, "troncon_id" to r?.tronconUuid, "pr" to (pr ?: r?.pr), "fictive" to fictive), geom)
+        invalidate()
+        r?.let { recomputeTroncon(it.tronconUuid) }
+        u
+    }
+
+    /** Déplace une borne (PR recalculé, sauf PR imposé) et recalcule les repères des tronçons concernés. */
+    fun moveBorne(uuid: String, geom: Geom.Point, pr: Double? = null) = db.tx {
+        val old = db.query("borne", listOf("troncon_id"), "uuid=?", arrayOf(uuid)).firstOrNull()?.str("troncon_id")
+        val r = repere(geom.x, geom.y, maxOf(snapDistance, 50.0))
+        db.update("borne", uuid, mapOf("troncon_id" to r?.tronconUuid, "pr" to (pr ?: r?.pr)), geom, operation = "déplacement")
+        invalidate()
+        setOfNotNull(old, r?.tronconUuid).forEach { recomputeTroncon(it) }
+    }
+
+    /** Numéro de borne suivant sur le tronçon le plus proche (« B12 » si la dernière est B11). */
+    fun nextBorneLibelle(x: Double, y: Double): String {
+        val r = repere(x, y, maxOf(snapDistance, 50.0)) ?: return "B1"
+        val t = reperage().byUuid(r.tronconUuid) ?: return "B1"
+        val n = t.bornes.mapNotNull { Regex("(\\d+)\\s*$").find(it.second)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0
+        return "B${n + 1}"
+    }
+
+    /**
+     * Bornes de référence des désordres et singularités d'un tronçon, recalculées à partir de leurs PR
+     * (après création, déplacement ou suppression d'une borne). Renvoie le nombre d'objets modifiés.
+     */
+    fun recomputeTroncon(tronconUuid: String): Int {
+        val t = reperage().byUuid(tronconUuid) ?: return 0
+        var n = 0
+        for (table in listOf("desordre", "singularite")) {
+            val cols = listOf("pr_debut", "pr_fin", "borne_ref_id", "distance_borne", "sens", "borne_fin_id", "distance_borne_fin", "sens_fin")
+            db.query(table, cols, "supprime=0 AND troncon_id=?", arrayOf(tronconUuid)).forEach { f ->
+                val prD = (f.attrs["pr_debut"] as? Number)?.toDouble() ?: return@forEach
+                val prF = (f.attrs["pr_fin"] as? Number)?.toDouble() ?: prD
+                val v = reperage().borneCols(t, prD) + reperage().borneCols(t, prF, fin = true)
+                val changed = v.any { (k, x) -> val o = f.attrs[k]; if (o is Number && x is Number) kotlin.math.abs(o.toDouble() - x.toDouble()) > 1e-6 else o?.toString() != x?.toString() }
+                if (changed) { db.update(table, f.uuid, v, operation = "recalcul repère"); n++ }
+            }
+        }
+        return n
+    }
+
+    /** Repérage (tronçon, PR, bornes) de tous les désordres et singularités rattachés, recalculé (après ré-import des tronçons). */
+    fun refreshAllReperage(): Int {
+        invalidate()
+        var n = 0
+        for (table in listOf("desordre", "singularite")) {
+            db.query(table, listOf("troncon_id"), "supprime=0 AND troncon_id IS NOT NULL").forEach { f ->
+                val g = f.geom ?: return@forEach
+                val t = reperage().byUuid(f.str("troncon_id")) ?: return@forEach
+                val cols = reperage().columns(g, Double.MAX_VALUE, t).first
+                if (db.update(table, f.uuid, cols, operation = "recalcul repère", skipIfUnchanged = true)) n++
+            }
+        }
+        return n
     }
 
     // ------------------------------------------------------------------ lectures

@@ -378,6 +378,29 @@ class AppScreenshotTest {
         shot("68_historique")
         rule.onAllNodesWithContentDescription("Fermer la fiche").onFirst().performClick()
         rule.waitForIdle()
+        // ---- v2.2 : singularité puis borne au même endroit
+        clickText("Point", last = true)
+        waitText("Nouveau désordre")
+        clickText("Singularité")
+        waitText("Classe SIRS")
+        clickText("Ouvrage hydraulique associé")
+        waitText("Clapet")
+        clickText("Clapet")
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("n°", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(800); rule.waitForIdle()
+        shot("70_singularite_formulaire")
+        clickText("Enregistrer", last = true)
+        waitText("Singularité enregistrée", 20_000)
+        clickText("Point", last = true)
+        waitText("Nouveau désordre")
+        clickText("Borne")
+        waitText("Borne fictive")
+        Thread.sleep(800); rule.waitForIdle()
+        shot("71_borne_formulaire")
+        clickText("Enregistrer", last = true)
+        waitText("Borne enregistrée", 20_000)
+        Thread.sleep(800); rule.waitForIdle()
+        shot("72_carte_apres_saisies")
         rule.onAllNodesWithContentDescription("Réglages Digues").onFirst().performClick()
         waitText("Base affichée")
         shot("55_digues_reglages")
@@ -388,9 +411,15 @@ class AppScreenshotTest {
         shot("56_digues_mesures")
         scrollTo("Importer des couches")
         rule.onAllNodesWithText("Base affichée").onFirst().performScrollTo()
-        rule.onAllNodesWithText("Données de travail").onFirst().performClick()
-        rule.waitUntil(60_000) { rule.onAllNodesWithText("Importer des couches").fetchSemanticsNodes().isNotEmpty() }
-        Thread.sleep(1500)
+        // le bouton est inactif tant qu'une opération est en cours : on réessaie jusqu'à ce que l'import soit possible
+        rule.waitUntil(120_000) {
+            runCatching { rule.onAllNodesWithText("Données de travail").onFirst().performClick() }
+            rule.waitForIdle(); Thread.sleep(500)
+            rule.onAllNodesWithText("Importer des couches").fetchSemanticsNodes().any { n ->
+                n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Disabled) { null } == null
+            }
+        }
+        Thread.sleep(1000)
         rule.onAllNodesWithText("Importer des couches").onFirst().performClick()
         waitText("Choisir les fichiers")
         shot("57_digues_import")

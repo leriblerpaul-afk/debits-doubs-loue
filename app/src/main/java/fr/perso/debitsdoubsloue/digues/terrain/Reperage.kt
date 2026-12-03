@@ -89,6 +89,15 @@ class Reperage(val troncons: List<TronconRef>) {
         )
     }
 
+    /** Borne de référence pour un PR donné sur un tronçon : colonnes de début (ou de fin). */
+    fun borneCols(t: TronconRef, pr: Double, fin: Boolean = false): Map<String, Any?> {
+        val b = fr.perso.debitsdoubsloue.digues.geo.LinearRef.borneRef(t.bornes.map { it.third }, pr)
+        val u = b?.let { t.bornes[it.borneIndex].first }
+        val sens = b?.let { if (it.aval) "aval" else "amont" }
+        return if (fin) mapOf("borne_fin_id" to u, "distance_borne_fin" to b?.distance, "sens_fin" to sens)
+        else mapOf("borne_ref_id" to u, "distance_borne" to b?.distance, "sens" to sens)
+    }
+
     /**
      * Colonnes de repérage d'une géométrie : point → PR début = fin ; ligne → début et fin aux extrémités.
      * [troncon] impose le tronçon (sinon le plus proche à moins de [maxDist] m).

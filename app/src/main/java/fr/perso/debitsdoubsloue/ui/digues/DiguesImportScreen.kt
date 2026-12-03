@@ -87,17 +87,19 @@ fun DiguesImportScreen(onBack: () -> Unit, vm: DiguesToolsViewModel = viewModel(
                 Row(Modifier.fillMaxWidth()) {
                     Target.entries.forEach { t -> FilterChip(selected = m.target == t, onClick = { vm.setTarget(t) }, label = { Text(t.label.substringBefore(' ').removeSuffix("s")) }, modifier = Modifier.padding(end = 4.dp)) }
                 }
-                if (m.target == Target.DESORDRE) {
+                if (m.target == Target.DESORDRE || m.target == Target.SINGULARITE) {
+                    val names = if (m.target == Target.DESORDRE) fr.perso.debitsdoubsloue.digues.io.DesordreImport.fieldNames else fr.perso.debitsdoubsloue.digues.io.SingulariteImport.fieldNames
+                    val labels = if (m.target == Target.DESORDRE) fr.perso.debitsdoubsloue.digues.io.DesordreImport.fieldLabels else fr.perso.debitsdoubsloue.digues.io.SingulariteImport.fieldLabels
                     Text(
                         "Correspondance automatique d'après les noms de colonnes. Les colonnes « …_libelle » (relecture QGIS) sont ignorées ; " +
                             "les autres colonnes non prévues sont gardées dans la description (« clé : valeur »). Codes SIRS vérifiés : une valeur inconnue est laissée vide et signalée.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    fr.perso.debitsdoubsloue.digues.io.DesordreImport.fieldNames.forEach { k ->
-                        FieldPicker(fr.perso.debitsdoubsloue.digues.io.DesordreImport.fieldLabels[k] ?: k, l.fields, m.fields[k]) { vm.setMapping(m.copy(fields = m.fields + (k to it))) }
+                    names.forEach { k ->
+                        FieldPicker(labels[k] ?: k, l.fields, m.fields[k]) { vm.setMapping(m.copy(fields = m.fields + (k to it))) }
                     }
                     Text("Rattachement : tronçon indiqué, sinon le plus proche à moins de ${ui.importDistance.toInt()} m (réglable dans les réglages Digues).", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = vm::runImport, enabled = ui.busy == null) { Text("Importer ${l.features.size} désordres") }
+                    ImportButton(ui, vm, "Importer ${l.features.size} ${if (m.target == Target.DESORDRE) "désordres" else "singularités"}")
                     return@DSection
                 }
                 FieldPicker("Nom (libellé)", l.fields, m.libelle) { vm.setMapping(m.copy(libelle = it)) }
@@ -109,18 +111,44 @@ fun DiguesImportScreen(onBack: () -> Unit, vm: DiguesToolsViewModel = viewModel(
                 if (m.target == Target.BORNE) FieldPicker("PR (m) — sinon calculé", l.fields, m.pr) { vm.setMapping(m.copy(pr = it)) }
                 FieldPicker("Commentaire", l.fields, m.commentaire) { vm.setMapping(m.copy(commentaire = it)) }
                 Text("Les autres champs ne sont pas repris ; la géométrie est convertie en Lambert-93.", style = MaterialTheme.typography.bodySmall)
-                Button(onClick = vm::runImport, enabled = ui.busy == null) { Text("Importer ${l.features.size} objets") }
+                ImportButton(ui, vm, "Importer ${l.features.size} objets")
             }
             ui.result?.let { r ->
                 r.warningTitle()?.let { title -> ImportWarnings(title, r.warnings, r.warningCount) }
                 DSection("Résultat") {
-                    Text("${r.imported} objets importés, ${r.linked} rattachés à leur parent.")
+                    Text("${r.imported} objets importés, ${r.linked} rattachés." + if (r.updated + r.unchanged > 0) " Mise à jour par uuid : ${r.summary()}." else "")
                     if (!r.hasWarnings) Text("Aucun avertissement.", style = MaterialTheme.typography.bodySmall)
                     Text("En cas d'erreur, l'import peut être annulé dans les réglages Digues (« Annuler un import »).", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onBack) { Text("Voir sur la carte") }
                 }
             }
             Spacer(Modifier.padding(16.dp))
+        }
+    }
+}
+
+/** Bouton d'import ; pour un fichier avec uuid, résumé « modifiés / nouveaux / supprimés » à confirmer d'abord. */
+@Composable
+private fun ImportButton(ui: ToolsUi, vm: DiguesToolsViewModel, label: String) {
+    val hasUuid = ui.layer?.fields?.any { it.equals("uuid", true) } == true
+    val p = ui.preview
+    if (p == null) {
+        if (hasUuid) Text("Ce fichier contient une colonne « uuid » : les objets déjà présents seront mis à jour, pas recréés.", style = MaterialTheme.typography.bodySmall)
+        Button(onClick = vm::runImport, enabled = ui.busy == null) { Text(if (hasUuid) "Comparer avec la base…" else label) }
+        return
+    }
+    androidx.compose.material3.Card(
+        Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Avant d'appliquer : ${p.summary()}", fontWeight = FontWeight.Bold)
+            if (p.hasWarnings) Text("${p.warningCount} avertissement(s) : ils seront détaillés après l'import.", style = MaterialTheme.typography.bodySmall)
+            Row {
+                androidx.compose.material3.TextButton(onClick = vm::cancelPreview) { Text("Annuler") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = vm::runImport, enabled = ui.busy == null) { Text("Appliquer") }
+            }
         }
     }
 }

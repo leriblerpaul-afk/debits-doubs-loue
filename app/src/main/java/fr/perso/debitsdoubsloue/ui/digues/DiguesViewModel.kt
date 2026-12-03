@@ -27,6 +27,13 @@ import kotlinx.coroutines.withContext
 data class FicheRow(val label: String, val value: String)
 data class Fiche(val layer: DLayer, val title: String, val rows: List<FicheRow>, val uuid: String)
 
+/** Modification des attributs d'un système, d'une digue ou d'un tronçon. */
+data class AttrEdit(
+    val layer: DLayer, val uuid: String, val libelle: String, val commentaire: String,
+    val typeTroncon: String? = null, val typologie: String? = null, val rive: String? = null,
+    val lists: Map<String, List<fr.perso.debitsdoubsloue.digues.data.RefItem>> = emptyMap(),
+)
+
 data class SearchHit(val layer: DLayer, val label: String, val sub: String, val lon: Double, val lat: Double)
 
 data class DiguesUi(
@@ -48,6 +55,7 @@ data class DiguesUi(
     /** Filtres des désordres : afficher les clos ; seulement ceux « À vérifier ». */
     val showClosed: Boolean = false,
     val onlyVerify: Boolean = false,
+    val attrEdit: AttrEdit? = null,
 ) {
     val empty get() = !loading && counts.values.sum() == 0
 }
@@ -127,6 +135,41 @@ class DiguesViewModel(application: Application) : AndroidViewModel(application) 
         refreshScene(0)
     }
 
+    fun startAttrEdit() {
+        val f = _ui.value.fiche ?: return
+        viewModelScope.launch {
+            val ae = withContext(Dispatchers.IO) {
+                val b = repo.base.value ?: return@withContext null
+                val cols = listOf("libelle", "commentaire") + if (f.layer == DLayer.TRONCON) listOf("type_troncon", "typologie", "rive") else emptyList()
+                val x = b.db.query(f.layer.table, cols, "uuid=?", arrayOf(f.uuid)).firstOrNull() ?: return@withContext null
+                AttrEdit(
+                    f.layer, f.uuid, x.str("libelle") ?: "", x.str("commentaire") ?: "", x.str("type_troncon"), x.str("typologie"), x.str("rive"),
+                    if (f.layer == DLayer.TRONCON) listOf("RefTypeTroncon", "RefTypologieTroncon", "RefRive").associateWith { b.db.refs(it) } else emptyMap(),
+                )
+            }
+            _ui.update { it.copy(attrEdit = ae) }
+        }
+    }
+
+    fun editAttr(f: (AttrEdit) -> AttrEdit) = _ui.update { it.copy(attrEdit = it.attrEdit?.let(f)) }
+    fun cancelAttrEdit() = _ui.update { it.copy(attrEdit = null) }
+
+    fun saveAttrEdit() {
+        val ae = _ui.value.attrEdit ?: return
+        val sel = _ui.value.selected
+        viewModelScope.launch {
+            repo.edit { b ->
+                val v = mutableMapOf<String, Any?>("libelle" to ae.libelle.trim().ifEmpty { null }, "commentaire" to ae.commentaire.trim().ifEmpty { null })
+                if (ae.layer == DLayer.TRONCON) { v["type_troncon"] = ae.typeTroncon; v["typologie"] = ae.typologie; v["rive"] = ae.rive }
+                b.editor.updateAttributes(ae.layer.table, ae.uuid, v)
+                if (ae.layer == DLayer.TRONCON) b.editor.invalidate()
+                b.engine.touch(ae.layer, ae.uuid)
+            }
+            _ui.update { it.copy(attrEdit = null) }
+            sel?.let { select(it) }
+        }
+    }
+
     fun setShowClosed(on: Boolean) { _ui.update { it.copy(showClosed = on) }; refreshScene(0) }
     fun setOnlyVerify(on: Boolean) { _ui.update { it.copy(onlyVerify = on) }; refreshScene(0) }
 
@@ -139,6 +182,7 @@ class DiguesViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun select(f: MapFeature?) {
+        _ui.update { it.copy(attrEdit = null) }
         if (f == null) { _ui.update { it.copy(fiche = null, selected = null) }; return }
         _ui.update { it.copy(selected = f) }
         viewModelScope.launch {

@@ -269,7 +269,7 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
      * Modifie un objet. Le journal garde le détail « champ : ancienne → nouvelle valeur » et,
      * pour un déplacement, la position d'origine.
      */
-    fun update(table: String, uuid: String, values: Map<String, Any?>, geom: Geom? = null, operation: String = "modification") {
+    fun update(table: String, uuid: String, values: Map<String, Any?>, geom: Geom? = null, operation: String = "modification", skipIfUnchanged: Boolean = false): Boolean {
         val at = now()
         val cv = ContentValues()
         values.forEach { (k, v) -> cv.putAny(k, v) }
@@ -298,14 +298,28 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
                             (old is Long && new is Boolean && (old == 1L) == new)
                         if (!same) detail += "$k : ${show(old)} → ${show(new)}"
                     }
-                    if (geom != null && hasGeom) geomText(if (c.isNull(keys.size)) null else c.getBlob(keys.size))?.let { detail += "position d'origine : $it" }
+                    if (geom != null && hasGeom) {
+                        val old = if (c.isNull(keys.size)) null else c.getBlob(keys.size)
+                        if (old == null || !old.contentEquals(cv.getAsByteArray(Schema.GEOM))) geomText(old)?.let { detail += "position d'origine : $it" } ?: run { detail += "géométrie ajoutée" }
+                    }
                 }
             }
+            if (skipIfUnchanged && detail.isEmpty()) { db.setTransactionSuccessful(); return false }
             db.update(table, cv, "uuid=?", arrayOf(uuid))
             log(table, uuid, operation, at, detail.joinToString(" ; ").ifEmpty { null })
             db.setTransactionSuccessful()
+            return detail.isNotEmpty()
         } finally { db.endTransaction() }
     }
+
+    /** Exécute [block] puis annule tout (aperçu d'un import : on compte sans rien écrire). */
+    fun <T> dryRun(block: () -> T): T {
+        db.beginTransaction()
+        try { return block() } finally { db.endTransaction() }
+    }
+
+    /** UUID existants (non supprimés) d'une table. */
+    fun uuids(table: String): Set<String> = db.rawQuery("SELECT uuid FROM $table WHERE supprime=0", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
 
     /** Exécute [block] dans une seule transaction (plusieurs écritures liées : désordre + observation + photo…). */
     fun <T> tx(block: () -> T): T {
@@ -314,7 +328,7 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
     }
 
     /** Suppression logique (l'objet reste dans la base, marqué supprimé). */
-    fun softDelete(table: String, uuid: String, operation: String = "suppression") = update(table, uuid, mapOf("supprime" to 1), operation = operation)
+    fun softDelete(table: String, uuid: String, operation: String = "suppression") { update(table, uuid, mapOf("supprime" to 1), operation = operation) }
 
     /**
      * Écriture en masse (import, jeu de test) dans une seule transaction. Les objets sont journalisés

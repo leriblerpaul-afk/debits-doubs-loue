@@ -15,6 +15,7 @@ enum class Target(val table: String, val label: String) {
     TRONCON("troncon", "Tronçons de gestion"),
     BORNE("borne", "Bornes"),
     DESORDRE("desordre", "Désordres"),
+    SINGULARITE("singularite", "Singularités"),
 }
 
 /**
@@ -41,7 +42,13 @@ data class ImportResult(
     val warningCount: Int = warnings.size,
     /** Emprise Lambert-93 des objets importés (minX, minY, maxX, maxY), pour cadrer la carte. */
     val extent: DoubleArray? = null,
+    /** Ré-import par uuid : objets mis à jour, et objets retrouvés mais identiques. */
+    val updated: Int = 0,
+    val unchanged: Int = 0,
 ) {
+    /** Résumé d'un aperçu : « 12 modifiés, 3 nouveaux, 0 supprimé ». */
+    fun summary() = "$updated modifié${if (updated > 1) "s" else ""}, $imported nouveau${if (imported > 1) "x" else ""}, 0 supprimé" +
+        if (unchanged > 0) " ($unchanged inchangé${if (unchanged > 1) "s" else ""})" else ""
     val hasWarnings get() = warningCount > 0
     /** Titre du bandeau d'avertissement, ou null s'il n'y en a pas. */
     fun warningTitle(): String? = when (warningCount) {
@@ -60,6 +67,7 @@ object Importer {
         val n = norm(layer.name)
         return when {
             "desordre" in n -> Target.DESORDRE
+            "singular" in n -> Target.SINGULARITE
             layer.isPoint -> Target.BORNE
             "syst" in n -> Target.SYSTEME
             layer.isPolygon -> Target.SYSTEME
@@ -73,6 +81,7 @@ object Importer {
     /** Propose une correspondance d'après les noms de champs courants. */
     fun guess(layer: SourceLayer, target: Target): Mapping {
         if (target == Target.DESORDRE) return Mapping(target, fields = DesordreImport.guess(layer.fields))
+        if (target == Target.SINGULARITE) return Mapping(target, fields = SingulariteImport.guess(layer.fields))
         fun find(vararg keys: String) = layer.fields.firstOrNull { f -> keys.any { k -> norm(f) == k } }
             ?: layer.fields.firstOrNull { f -> keys.any { k -> norm(f).contains(k) } }
         val parentKeys = when (target) {
@@ -80,7 +89,7 @@ object Importer {
             Target.DIGUE -> arrayOf("systeme", "se", "systemeendiguement", "systemeid")
             Target.TRONCON -> arrayOf("digue", "digueid", "nomdigue")
             Target.BORNE -> arrayOf("troncon", "tronconid", "lineaire", "linearid")
-            Target.DESORDRE -> emptyArray()
+            Target.DESORDRE, Target.SINGULARITE -> emptyArray()
         }
         return Mapping(
             target,
@@ -103,19 +112,26 @@ object Importer {
         return m
     }
 
+    /** Aperçu sans rien écrire : combien d'objets seraient modifiés, créés, inchangés. */
+    fun preview(db: TerrainDb, source: SourceLayer, map: Mapping, maxDist: Double = 50.0): ImportResult = db.dryRun { run(db, source, map, maxDist) }
+
     fun run(db: TerrainDb, source: SourceLayer, map: Mapping, maxDist: Double = 50.0): ImportResult {
         if (map.target == Target.DESORDRE) return DesordreImport.run(db, source, map, maxDist)
+        if (map.target == Target.SINGULARITE) return SingulariteImport.run(db, source, map, maxDist)
         val layer = source.toL93()
         val warnings = ArrayList<String>()
         var warningCount = 0
         fun warn(w: String) { warningCount++; warnings += w }
         if (layer.epsg == null) warn("Système de coordonnées inconnu : coordonnées supposées en Lambert-93.")
+        val uuidCol = layer.fields.firstOrNull { it.equals("uuid", true) }
+        val existing = if (uuidCol != null) db.uuids(map.target.table) else emptySet()
+        var updated = 0; var unchanged = 0
         val parentIndex = when (map.target) {
             Target.SYSTEME -> emptyMap()
             Target.DIGUE -> index(db, "systeme_endiguement")
             Target.TRONCON -> index(db, "digue")
             Target.BORNE -> index(db, "troncon")
-            Target.DESORDRE -> emptyMap()
+            Target.DESORDRE, Target.SINGULARITE -> emptyMap()
         }
         var linked = 0
         // bornes sans tronçon : rattachement au tronçon le plus proche (≤ 50 m) et calcul du PR
@@ -168,7 +184,22 @@ object Importer {
                     }
                     values["troncon_id"] = tronconId; values["pr"] = pr; values["fictive"] = false
                 }
-                Target.SYSTEME, Target.DESORDRE -> Unit
+                Target.SYSTEME, Target.DESORDRE, Target.SINGULARITE -> Unit
+            }
+            // ré-import d'un fichier exporté par l'appli : mise à jour (champs du fichier seulement) au lieu d'une création
+            val uuid = uuidCol?.let { a[it]?.toString()?.trim() }?.takeIf { it in existing }
+            if (uuid != null) {
+                val keep = buildSet {
+                    if (map.libelle != null) add("libelle"); if (map.code != null) add("code_externe"); if (map.commentaire != null) add("commentaire")
+                    when (map.target) {
+                        Target.DIGUE -> if (map.parent != null) add("systeme_id")
+                        Target.TRONCON -> { add("longueur"); if (map.parent != null) add("digue_id") }
+                        Target.BORNE -> { add("troncon_id"); add("pr") }
+                        else -> Unit
+                    }
+                }
+                if (db.update(map.target.table, uuid, values.filterKeys { it in keep }, g, operation = "mise à jour (import ${source.name})", skipIfUnchanged = true)) updated++ else unchanged++
+                return@mapIndexedNotNull null
             }
             values to g
         }
@@ -179,7 +210,7 @@ object Importer {
         val ext = rows.mapNotNull { it.second?.bbox }.takeIf { it.isNotEmpty() }?.let { b ->
             doubleArrayOf(b.minOf { it.minX }, b.minOf { it.minY }, b.maxOf { it.maxX }, b.maxOf { it.maxY })
         }
-        return ImportResult(n, linked, warnings.distinct().take(30), warningCount, ext)
+        return ImportResult(n, linked, warnings.distinct().take(30), warningCount, ext, updated, unchanged)
     }
 
     /** Recalcule le PR et le tronçon des bornes (après l'import des tronçons, par exemple). */

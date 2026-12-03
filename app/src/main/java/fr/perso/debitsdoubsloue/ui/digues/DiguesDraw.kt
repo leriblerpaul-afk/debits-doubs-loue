@@ -104,6 +104,18 @@ fun DrawScope.drawDigues(p: Projector, scene: Scene, selected: MapFeature?, meas
         val o = Offset(fp.x(f.parts[0][0]), fp.y(f.parts[0][1]))
         drawRect(Color(0xFF37474F), Offset(o.x - 3 * d, o.y - 2.2f * d), Size(6 * d, 4.4f * d))
     }
+    // singularités : losange sombre (ligne pointillée pour un objet linéaire)
+    each(DLayer.SINGULARITE) { f ->
+        if (f.kind == 0) {
+            val o = Offset(fp.x(f.parts[0][0]), fp.y(f.parts[0][1]))
+            val k = (if (z < 15) 5.5f else 7.5f) * d
+            val path = Path().apply { moveTo(o.x, o.y - k); lineTo(o.x + k, o.y); lineTo(o.x, o.y + k); lineTo(o.x - k, o.y); close() }
+            drawPath(path, Color.White, style = Stroke(4f * d)); drawPath(path, Charte.Nuit)
+            if (f.attrs["a_verifier"] != null) drawCircle(Color(0xFFC62828), k + 4f * d, o, style = Stroke(2f * d))
+        } else f.parts.forEach { part ->
+            drawPath(fp.path(part, false), Charte.Nuit, style = Stroke(4f * d, cap = StrokeCap.Butt, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 4 * d))))
+        }
+    }
     val r = (if (z < 14) 4.5f else 6.5f) * d
     each(DLayer.DESORDRE) { f ->
         val col = UrgenceColors.of(scene.urgence[f.uuid])
@@ -132,6 +144,10 @@ fun DrawScope.drawDigues(p: Projector, scene: Scene, selected: MapFeature?, meas
         val part = f.parts.firstOrNull() ?: return@each
         val mid = (part.size / 4) * 2
         f.attrs["libelle"]?.toString()?.let { label(it, Offset(fp.x(part[mid]), fp.y(part[mid + 1]) - 14 * d), Charte.Marine, Color.White, 11) }
+    }
+    if (z >= 17) each(DLayer.SINGULARITE) { f ->
+        val t = f.attrs["libelle"]?.toString() ?: return@each
+        label(t, Offset(fp.x(f.parts[0][0]), fp.y(f.parts[0][1]) - 16 * d), Charte.Nuit, Color.White, 9)
     }
     if (z >= 16) each(DLayer.BORNE) { f ->
         val pr = (f.attrs["pr"] as? Number)?.toDouble()
@@ -206,7 +222,7 @@ fun hitTest(p: Projector, scene: Scene, x: Float, y: Float, tol: Float): MapFeat
         }
         return c
     }
-    for (l in listOf(DLayer.DESORDRE, DLayer.PHOTO, DLayer.BORNE, DLayer.TRONCON, DLayer.DIGUE)) {
+    for (l in listOf(DLayer.DESORDRE, DLayer.SINGULARITE, DLayer.PHOTO, DLayer.BORNE, DLayer.TRONCON, DLayer.DIGUE)) {
         scene.byLayer[l]?.minByOrNull { dist(it) }?.takeIf { dist(it) <= tol }?.let { return it }
     }
     for (l in listOf(DLayer.PARCELLE, DLayer.SYSTEME)) scene.byLayer[l]?.firstOrNull { inside(it) }?.let { return it }

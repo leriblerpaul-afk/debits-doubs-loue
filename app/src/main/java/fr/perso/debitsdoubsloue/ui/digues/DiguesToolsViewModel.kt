@@ -40,6 +40,8 @@ data class ToolsUi(
     val layer: SourceLayer? = null,
     val mapping: Mapping? = null,
     val result: ImportResult? = null,
+    /** Aperçu d'un ré-import (fichier avec une colonne uuid) à confirmer avant d'appliquer. */
+    val preview: ImportResult? = null,
     // annulation d'un import
     val imports: List<fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord> = emptyList(),
     val confirmUndo: fr.perso.debitsdoubsloue.digues.data.TerrainDb.ImportRecord? = null,
@@ -102,7 +104,7 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
     fun backupNow() = work("Sauvegarde…") { repo.backup()?.let { "Sauvegarde enregistrée : ${it.name}" } ?: "Rien à sauvegarder (base de travail vide)." }
 
     fun exportDb(context: Context) = work("Préparation de l'export…") {
-        share(context, repo.exportCopy(), "application/geopackage+sqlite3", "Base Digues (GeoPackage)"); null
+        share(context, repo.exportCopy(), "application/zip", "Base Digues (GeoPackage + photos)"); null
     }
 
     fun exportRefs(context: Context) = work("Export des listes…") { share(context, repo.exportRefs(), "text/csv", "Listes de référence"); null }
@@ -131,14 +133,22 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun chooseLayer(l: SourceLayer) {
-        _ui.update { it.copy(layer = l, mapping = Importer.guess(l, Importer.suggestTarget(l)), result = null) }
+        _ui.update { it.copy(layer = l, mapping = Importer.guess(l, Importer.suggestTarget(l)), result = null, preview = null) }
     }
 
-    fun setMapping(m: Mapping) = _ui.update { it.copy(mapping = m) }
-    fun setTarget(t: Target) { val l = _ui.value.layer ?: return; _ui.update { it.copy(mapping = Importer.guess(l, t)) } }
+    fun setMapping(m: Mapping) = _ui.update { it.copy(mapping = m, preview = null) }
+    fun setTarget(t: Target) { val l = _ui.value.layer ?: return; _ui.update { it.copy(mapping = Importer.guess(l, t), preview = null) } }
+    fun cancelPreview() = _ui.update { it.copy(preview = null) }
 
+    /** Fichier exporté par l'appli (colonne uuid) : d'abord un aperçu « modifiés / nouveaux », puis l'application. */
     fun runImport() {
         val l = _ui.value.layer ?: return; val m = _ui.value.mapping ?: return
+        val hasUuid = l.fields.any { it.equals("uuid", true) }
+        if (hasUuid && _ui.value.preview == null) {
+            work("Comparaison avec la base…") { _ui.update { it.copy(preview = repo.preview(l, m)) }; null }
+            return
+        }
+        _ui.update { it.copy(preview = null) }
         work("Import de ${l.features.size} objets…") {
             val r = repo.import(l, m)
             _ui.update { it.copy(result = r) }

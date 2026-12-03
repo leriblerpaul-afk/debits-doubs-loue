@@ -20,7 +20,7 @@ object Generator {
     const val X0 = 600_000.0
     const val Y0 = 6_650_000.0
 
-    data class Volumes(val kmDigues: Int = 50, val desordres: Int = 2000, val photos: Int = 5000, val parcelles: Int = 30_000)
+    data class Volumes(val kmDigues: Int = 50, val desordres: Int = 2000, val photos: Int = 5000, val parcelles: Int = 30_000, val singularites: Int = 150)
 
     /** Axe de la rivière fictive : x de 0 à 40 km, méandres. */
     fun river(t: Double): DoubleArray {
@@ -135,6 +135,27 @@ object Generator {
                     ) to null as Geom?
                 }
             }.asSequence(), "jeu de test")
+        }
+        progress("Singularités")
+        timed("singularites") {
+            // (classe SIRS, type, nom court)
+            val kinds = listOf(
+                Triple("OuvrageHydrauliqueAssocie", "5", "Clapet"), Triple("ReseauHydrauliqueFerme", "2", "Conduite"),
+                Triple("OuvrageTelecomEnergie", "1", "Poteau"), Triple("EchelleLimnimetrique", "5", "Échelle"), Triple("OuvrageFranchissement", "1", "Rampe"),
+            )
+            val counters = HashMap<String, Int>()
+            db.insertMany("singularite", (0 until v.singularites).asSequence().map { i ->
+                val t = troncons[r.nextInt(troncons.size)]
+                val pr = r.nextDouble(0.0, LinearRef.length(t.xy))
+                val p = LinearRef.pointAt(t.xy, pr)
+                val (classe, type, nom) = kinds[i % kinds.size]
+                val digue = t.label.substringBefore(" T")
+                val n = counters.merge("$nom $digue", 1, Int::plus)!!
+                mapOf<String, Any?>(
+                    "classe" to classe, "type" to type, "libelle" to "$nom $digue n°$n", "troncon_id" to t.uuid, "pr_debut" to pr, "pr_fin" to pr,
+                    "cote" to listOf("1", "2")[r.nextInt(2)], "description" to "Singularité fictive", "date_debut" to today.minusYears(5).toString(),
+                ) to Geom.Point(p[0], p[1]) as Geom?
+            }, "jeu de test")
         }
         progress("Photos")
         timed("photos") {

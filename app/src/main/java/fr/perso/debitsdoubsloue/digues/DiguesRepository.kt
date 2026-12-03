@@ -167,9 +167,20 @@ class DiguesRepository(private val context: Context) {
     suspend fun import(layer: SourceLayer, mapping: Mapping): ImportResult = mutex.withLock {
         withContext(Dispatchers.IO) {
             val b = openLocked()
-            Importer.run(b.db, layer, mapping, importDistance).also { b.engine.rebuild(); b.editor.invalidate() }
+            Importer.run(b.db, layer, mapping, importDistance).also { r ->
+                b.engine.rebuild(); b.editor.invalidate()
+                // tronçons ou bornes modifiés : PR et bornes de référence des objets recalculés
+                if (mapping.target == fr.perso.debitsdoubsloue.digues.io.Target.TRONCON || mapping.target == fr.perso.debitsdoubsloue.digues.io.Target.BORNE) {
+                    if (r.updated > 0 || mapping.target == fr.perso.debitsdoubsloue.digues.io.Target.BORNE) b.editor.refreshAllReperage()
+                }
+            }
         }
     }.also { r -> notifyChanged(r.extent) }
+
+    /** Aperçu d'un import (rien n'est écrit) : modifiés / nouveaux / inchangés. */
+    suspend fun preview(layer: SourceLayer, mapping: Mapping): ImportResult = mutex.withLock {
+        withContext(Dispatchers.IO) { Importer.preview(openLocked().db, layer, mapping, importDistance) }
+    }
 
     /** Imports annulables de la base de travail (aucun pour le jeu de test). */
     suspend fun imports(): List<TerrainDb.ImportRecord> = withContext(Dispatchers.IO) { open().takeIf { !it.demo }?.db?.imports() ?: emptyList() }
@@ -226,13 +237,24 @@ class DiguesRepository(private val context: Context) {
 
     fun backups(): List<File> = backupDir.listFiles()?.filter { it.name.endsWith(".gpkg") }?.sortedByDescending { it.name } ?: emptyList()
 
-    /** Copie de la base courante dans le cache de partage (pour l'envoyer à QGIS, par mail, etc.). */
+    /**
+     * Export pour QGIS : ZIP contenant le GeoPackage enrichi (codes SIRS + colonnes `*_libelle`, uuid,
+     * vue `desordre_derniere_observation`) et les photos (chemins relatifs `photos/…`).
+     */
     suspend fun exportCopy(): File = mutex.withLock {
         withContext(Dispatchers.IO) {
             val b = openLocked()
             b.db.checkpoint()
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-            File(dir, (if (b.demo) "demo_fictive_" else "terrain_") + LocalDate.now() + ".gpkg").also { b.db.file.copyTo(it, overwrite = true) }
+            dir.listFiles()?.filter { it.name.endsWith(".zip") || it.name.endsWith(".gpkg") }?.forEach { it.delete() }
+            val stem = (if (b.demo) "demo_fictive_" else "terrain_") + LocalDate.now()
+            val copy = File(dir, "$stem.gpkg")
+            b.db.file.copyTo(copy, overwrite = true)
+            fr.perso.debitsdoubsloue.digues.io.GpkgExport.enrich(copy)
+            val zip = File(dir, "$stem.zip")
+            fr.perso.debitsdoubsloue.digues.io.GpkgExport.zip(copy, b.photos.dir, zip)
+            copy.delete()
+            zip
         }
     }
 
