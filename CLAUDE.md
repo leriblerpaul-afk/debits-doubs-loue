@@ -83,6 +83,12 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   Étapes suivantes : v2.1 visites/saisie photo/GPS, v2.2 VTA/exports/PDF, v2.3 documents/cadastre,
   v2.4 présenter 3 options de synchro et ATTENDRE le choix, v2.5 GNSS BT. Licence : proposée (GPL-3.0 ou
   EUPL-1.2), ne pas ajouter LICENSE avant validation.
+- v2.3 (prompt `PROMPT_Claude_Code_v2.3_Navigation_Documents_Drive.md`) : barre du bas = « Données publiques » + « Digues ».
+  Route de départ `public` = tableau de bord (`ui/publicdata/` : Summaries pur testé, DashboardViewModel sur les caches,
+  pluie = moyenne sur le bassin niveau 0). Rubriques home/nappes/crues/pluie enveloppées dans `RubriqueFrame` (onglets en
+  haut, insets barre d'état consommés), ouvertes par `openRubrique` (popUpTo public). `NavMemory` (SharedPreferences
+  « navigation ») : dernier onglet + dernière rubrique, lus avant la 1re mise à jour. Suite : v2.4 documents locaux,
+  v2.5 synchro Drive partagé (PRÉSENTER le schéma + actions admin et ATTENDRE la validation avant de coder).
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 

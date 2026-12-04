@@ -173,7 +173,7 @@ private fun HomeHeader(
 }
 
 @Composable
-private fun UpdateBanner(u: fr.perso.debitsdoubsloue.data.UpdateInfo) {
+fun UpdateBanner(u: fr.perso.debitsdoubsloue.data.UpdateInfo) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Card(
         onClick = {

@@ -69,39 +69,39 @@ class MainActivity : ComponentActivity() {
                 val nav = rememberNavController()
                 val entry by nav.currentBackStackEntryAsState()
                 val route = entry?.destination?.route
-                // ouverture depuis une notification d'alerte
-                val target = remember { intent?.getStringExtra(Notifier.EXTRA_ROUTE) }
-                LaunchedEffect(target) {
-                    target ?: return@LaunchedEffect
-                    if (target != "crues") goTabSafe(nav, "crues")
-                    nav.navigate(target) { launchSingleTop = true }
-                }
-                val showBar = route == "home" || route == "nappes" || route == "pluie" || route == "crues" || route == "digues"
+                val memory = remember { fr.perso.debitsdoubsloue.ui.publicdata.NavMemory(this@MainActivity) }
+                val rubriques = fr.perso.debitsdoubsloue.ui.publicdata.RUBRIQUES.map { it.first }
                 fun goTab(r: String) = nav.navigate(r) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
                 }
+                /** Rubrique de « Données publiques » : toujours au-dessus du tableau de bord (le retour y ramène). */
+                fun openRubrique(r: String) = nav.navigate(r) { popUpTo("public"); launchSingleTop = true }
+                // lus une seule fois, avant que le premier écran ne mette la mémoire à jour
+                val startTab = remember { memory.lastTab }
+                val startRubrique = remember { memory.lastRubrique }
+                LaunchedEffect(route) { memory.onRoute(route) }
+                // ouverture depuis une notification d'alerte, sinon retour au dernier onglet / à la dernière rubrique
+                val target = remember { intent?.getStringExtra(Notifier.EXTRA_ROUTE) }
+                LaunchedEffect(Unit) {
+                    if (target != null) {
+                        runCatching { openRubrique("crues") }
+                        if (target != "crues") nav.navigate(target) { launchSingleTop = true }
+                    } else if (startTab == "digues") goTabSafe(nav, "digues")
+                    else startRubrique?.let { r -> runCatching { openRubrique(r) } }
+                }
+                val publicSelected = route == "public" || route in rubriques
+                val showBar = publicSelected || route == "digues"
                 Scaffold(
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         if (showBar) {
                             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                                 NavigationBarItem(
-                                    selected = route == "home", onClick = { goTab("home") },
-                                    icon = { Icon(Icons.Outlined.Water, null) }, label = { Text("Rivières") },
-                                )
-                                NavigationBarItem(
-                                    selected = route == "nappes", onClick = { goTab("nappes") },
-                                    icon = { Icon(Icons.Outlined.Layers, null) }, label = { Text("Nappes") },
-                                )
-                                NavigationBarItem(
-                                    selected = route == "crues", onClick = { goTab("crues") },
-                                    icon = { Icon(Icons.Outlined.Warning, null) }, label = { Text("Crues") },
-                                )
-                                NavigationBarItem(
-                                    selected = route == "pluie", onClick = { goTab("pluie") },
-                                    icon = { Icon(Icons.Outlined.Umbrella, null) }, label = { Text("Pluie") },
+                                    selected = publicSelected,
+                                    onClick = { if (route in rubriques) nav.popBackStack("public", false) else goTab("public") },
+                                    icon = { Icon(Icons.Outlined.Water, null) }, label = { Text("Données publiques") },
                                 )
                                 NavigationBarItem(
                                     selected = route == "digues", onClick = { goTab("digues") },
@@ -113,40 +113,43 @@ class MainActivity : ComponentActivity() {
                 ) { inner ->
                     NavHost(
                         navController = nav,
-                        startDestination = "home",
+                        startDestination = "public",
                         modifier = Modifier.padding(bottom = inner.calculateBottomPadding()),
                         enterTransition = { slideInHorizontally { it / 4 } + fadeIn() },
                         exitTransition = { fadeOut() },
                         popEnterTransition = { fadeIn() },
                         popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() },
                     ) {
-                        composable("home") {
+                        composable("public") {
+                            fr.perso.debitsdoubsloue.ui.publicdata.DashboardScreen(onOpen = { openRubrique(it) }, onSettings = { nav.navigate("settings") })
+                        }
+                        composable("home") { fr.perso.debitsdoubsloue.ui.publicdata.RubriqueFrame("home", onSelect = { openRubrique(it) }) {
                             HomeScreen(
                                 onOpenStation = { code -> nav.navigate("station/$code") },
                                 onManage = { nav.navigate("manage") },
                                 onSettings = { nav.navigate("settings") },
                             )
-                        }
-                        composable("nappes") {
+                        } }
+                        composable("nappes") { fr.perso.debitsdoubsloue.ui.publicdata.RubriqueFrame("nappes", onSelect = { openRubrique(it) }) {
                             NappesScreen(
                                 onOpen = { id -> nav.navigate("piezo/$id") },
                                 onManage = { nav.navigate("piezo_manage") },
                                 onSettings = { nav.navigate("settings") },
                             )
-                        }
-                        composable("pluie") {
+                        } }
+                        composable("pluie") { fr.perso.debitsdoubsloue.ui.publicdata.RubriqueFrame("pluie", onSelect = { openRubrique(it) }) {
                             PluieScreen(
                                 onOpenStation = { code -> nav.navigate("station/$code") },
                                 onSettings = { nav.navigate("settings") },
                             )
-                        }
-                        composable("crues") {
+                        } }
+                        composable("crues") { fr.perso.debitsdoubsloue.ui.publicdata.RubriqueFrame("crues", onSelect = { openRubrique(it) }) {
                             CruesScreen(
                                 onOpen = { code -> nav.navigate("crue/$code") },
                                 onManage = { nav.navigate("crues_manage") },
                                 onSettings = { nav.navigate("settings") },
                             )
-                        }
+                        } }
                         composable("crue/{code}") { CrueStationScreen(onBack = { nav.popBackStack() }) }
                         composable("crues_manage") { CruesManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("crues_add") }) }
                         composable("crues_add") { CruesAddScreen(onBack = { nav.popBackStack() }) }

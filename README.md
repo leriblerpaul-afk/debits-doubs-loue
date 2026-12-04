@@ -11,6 +11,12 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
 
 ## Fonctionnalités
 
+- **Navigation (v2.3)** : deux onglets en bas, **Données publiques** et **Digues**. Données publiques s'ouvre sur un
+  **tableau de bord** à 4 tuiles (rivières en hausse / en baisse et station la plus haute par rapport au module,
+  tendance des nappes, vigilance crues la plus élevée sur nos tronçons, pluie tombée et prévue en 24 h sur le bassin).
+  Une tuile ouvre la rubrique ; les onglets en haut (Rivières · Nappes · Crues · Pluie) permettent de passer de
+  l'une à l'autre ; le retour ramène au tableau de bord. L'appli se souvient du dernier onglet et de la dernière rubrique.
+
 - **Accueil** : vos stations par cours d'eau (amont → aval), débit et hauteur actuels, tendance,
   heure de la dernière mesure, mini-graphique 48 h, pastille d'état (sous QMNA5, basses eaux, normal,
   hautes eaux, > crue biennale). Tirer vers le bas pour rafraîchir ; mode liste compacte.
