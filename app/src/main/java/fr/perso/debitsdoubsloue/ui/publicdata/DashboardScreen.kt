@@ -83,7 +83,7 @@ private fun DashTile(title: String, icon: ImageVector, accent: Color, tile: Tile
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                if (tile == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                if (tile == null) CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = "Chargement" }, strokeWidth = 2.dp)
                 else {
                     Text(tile.headline, style = MaterialTheme.typography.titleMedium, color = if (!vigi && tile.level >= 2) Color(0xFFC62828) else MaterialTheme.colorScheme.onSurface)
                     Text(tile.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

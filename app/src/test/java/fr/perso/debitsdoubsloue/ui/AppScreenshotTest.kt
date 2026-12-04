@@ -70,7 +70,7 @@ class AppScreenshotTest {
     @Test fun parcours() {
         // accueil « Données publiques » : tableau de bord à 4 tuiles
         waitText("Données publiques")
-        rule.waitUntil(120_000) { rule.onAllNodesWithText("en hausse", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(120_000) { rule.onAllNodesWithContentDescription("Chargement", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         Thread.sleep(3000); rule.waitForIdle()
         shot("00_tableau_de_bord")
         rule.onAllNodesWithContentDescription("Ouvrir Rivières").onFirst().performClick()

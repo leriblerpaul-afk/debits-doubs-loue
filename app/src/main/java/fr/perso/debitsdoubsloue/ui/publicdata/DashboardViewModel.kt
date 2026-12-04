@@ -48,21 +48,31 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun rivers(): Tile {
         val repo = app.repository
+        var newest = 0L
         val list = repo.stations().map { st ->
             val s = repo.snapshot(st)
+            listOfNotNull(s.q?.t, s.h?.t).maxOrNull()?.let { newest = maxOf(newest, it) }
             val stats = (repo.cachedStats(st.codeStation) as? StationStats.Discharge)?.stats
-            Summaries.River(st.label, s.trend, s.q?.v, HydroRepository.refValues(stats, repo.official(st.codeStation)).module)
+            Summaries.River(st.shortName, s.trend, s.q?.v, HydroRepository.refValues(stats, repo.official(st.codeStation)).module)
         }
         if (list.isEmpty()) return Tile("—", "Aucune station suivie")
+        if (newest == 0L) return Tile("Pas encore de mesures", "Ouvrez la rubrique pour les télécharger")
         val r = Summaries.rivers(list)
         val top = r.topName?.let { n -> "Plus haute : $n, ${"%.1f".format(r.topRatio).replace('.', ',')} × le module" } ?: "Rapport au module : statistiques en cours de calcul"
-        return Tile("${r.up} en hausse · ${r.down} en baisse", top, if (r.topRatio != null && r.topRatio > 3) 2 else 0)
+        return Tile("${r.up} en hausse · ${r.down} en baisse", "$top\nDernière mesure ${age(newest)}", if (r.topRatio != null && r.topRatio > 3) 2 else 0)
+    }
+
+    /** « il y a 25 min », « il y a 3 h »… */
+    private fun age(epochSec: Long): String {
+        val m = (System.currentTimeMillis() / 1000 - epochSec) / 60
+        return when { m < 1 -> "à l'instant"; m < 60 -> "il y a $m min"; m < 48 * 60 -> "il y a ${m / 60} h"; else -> "il y a ${m / 1440} j" }
     }
 
     private suspend fun nappes(): Tile {
         val repo = app.piezoRepository
         val snaps = repo.piezos().map { repo.snapshot(it) }
         if (snaps.isEmpty()) return Tile("—", "Aucun piézomètre suivi")
+        if (snaps.all { it.latest == null }) return Tile("Pas encore de mesures", "Ouvrez la rubrique pour les télécharger")
         val n = Summaries.nappes(snaps.map { it.change7d }, snaps.map { it.cls?.label })
         return Tile(n.general.replaceFirstChar { it.uppercase() }, "${n.up} en hausse · ${n.down} en baisse sur 7 jours" + (n.dominant?.let { "\nSituation la plus fréquente : $it" } ?: ""))
     }
