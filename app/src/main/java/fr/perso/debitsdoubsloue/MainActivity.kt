@@ -54,10 +54,29 @@ import fr.perso.debitsdoubsloue.ui.station.StationScreen
 import fr.perso.debitsdoubsloue.ui.theme.DebitsTheme
 
 class MainActivity : ComponentActivity() {
+    /** Fichiers reçus par partage (ACTION_SEND / SEND_MULTIPLE). */
+    private val sharedUris = kotlinx.coroutines.flow.MutableStateFlow<List<android.net.Uri>>(emptyList())
+
+    private fun readShare(i: android.content.Intent?) {
+        i ?: return
+        val uris = when (i.action) {
+            android.content.Intent.ACTION_SEND -> listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
+            android.content.Intent.ACTION_SEND_MULTIPLE -> androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java) ?: emptyList()
+            else -> emptyList()
+        }
+        if (uris.isNotEmpty()) sharedUris.value = uris
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        readShare(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) readShare(intent)
         setContent {
             val settings by app.prefs.settings.collectAsStateWithLifecycle(initialValue = Settings())
             val dark = when (settings.theme) {
@@ -84,6 +103,15 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(route) { memory.onRoute(route) }
                 // ouverture depuis une notification d'alerte, sinon retour au dernier onglet / à la dernière rubrique
                 val target = remember { intent?.getStringExtra(Notifier.EXTRA_ROUTE) }
+                // « Partager → Débits Doubs-Loue » depuis une autre appli : écran des documents, formulaire d'ajout
+                val shared by sharedUris.collectAsStateWithLifecycle()
+                LaunchedEffect(shared) {
+                    if (shared.isNotEmpty()) {
+                        app.digues.incoming.value = shared
+                        sharedUris.value = emptyList()
+                        nav.navigate("digues_docs") { launchSingleTop = true }
+                    }
+                }
                 LaunchedEffect(Unit) {
                     if (target != null) {
                         runCatching { openRubrique("crues") }
@@ -163,7 +191,17 @@ class MainActivity : ComponentActivity() {
                             fr.perso.debitsdoubsloue.ui.digues.DiguesScreen(
                                 onSettings = { nav.navigate("digues_settings") },
                                 onImport = { nav.navigate("digues_import") },
+                                onDocuments = { t, u -> nav.navigate(if (t != null && u != null) "digues_docs/$t/$u" else "digues_docs") },
                             )
+                        }
+                        composable("digues_docs") {
+                            fr.perso.debitsdoubsloue.ui.digues.DocumentsScreen(onBack = { nav.popBackStack() }, onOpen = { d -> nav.navigate("digues_doc/${d.uuid}") })
+                        }
+                        composable("digues_docs/{table}/{uuid}") {
+                            fr.perso.debitsdoubsloue.ui.digues.DocumentsScreen(onBack = { nav.popBackStack() }, onOpen = { d -> nav.navigate("digues_doc/${d.uuid}") })
+                        }
+                        composable("digues_doc/{uuid}") { e ->
+                            fr.perso.debitsdoubsloue.ui.digues.DocumentViewerScreen(e.arguments?.getString("uuid") ?: "", onBack = { nav.popBackStack() })
                         }
                         composable("digues_settings") {
                             fr.perso.debitsdoubsloue.ui.digues.DiguesSettingsScreen(onBack = { nav.popBackStack() }, onImport = { nav.navigate("digues_import") })

@@ -74,6 +74,12 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   corrigé dans QGIS, avec aperçu « modifiés / nouveaux / supprimés ». **Export ZIP** (GeoPackage + photos, libellés
   lisibles à côté des codes SIRS, vue `desordre_derniere_observation`). Attributs des systèmes, digues et tronçons
   modifiables ; photos : légende, côté, orientation, retrait.
+- **Documents par ouvrage (v2.4)** : conventions, VPF, VTA, rapports post-crue, études de dangers, arrêtés, plans…
+  Bouton « Documents » dans la fiche de chaque système, digue, tronçon, désordre ou singularité (les documents d'une
+  digue apparaissent en grisé dans ses tronçons), recherche globale (titre, type, date, mots-clés). Ajout par fichier,
+  **numérisation** d'un document papier (scanner de Google, PDF) ou **Partager → Débits Doubs-Loue**. Lecteur PDF
+  intégré (page par page, zoom, aller à la page), visionneuse d'images, autres formats dans l'appli adaptée.
+  La base ne garde que les métadonnées ; cache local limité (1 Go par défaut), documents épinglables.
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.

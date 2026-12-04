@@ -138,6 +138,8 @@ object Schema {
             Col("auteur", "TEXT", label = "Auteur"), Col("mots_cles", "TEXT", label = "Mots-clés"),
             Col("chemin", "TEXT", label = "Fichier local (chemin relatif)"), Col("url", "TEXT", label = "Adresse du stockage central"),
             Col("taille", "INTEGER", label = "Taille (octets)"), Col("empreinte", "TEXT", label = "Empreinte SHA-256"),
+            Col("mime", "TEXT", label = "Format (type MIME)"), Col("nom_fichier", "TEXT", label = "Nom du fichier d'origine"),
+            Col("drive_id", "TEXT", label = "Identifiant dans le Drive partagé"),
         ),
         dated = false,
     )
@@ -189,8 +191,9 @@ object Schema {
         "LocalOrigine" to listOf("EXPLOITATION" to "Exploitation", "STRUCTUREL" to "Structurel", "AUTRE" to "Autre"),
         "LocalSens" to listOf("amont" to "En amont de la borne", "aval" to "En aval de la borne"),
         "LocalTypeDocument" to listOf(
-            "CONVENTION" to "Convention", "ARRETE" to "Arrêté", "EDD" to "Étude de dangers", "VTA" to "Rapport de VTA",
-            "ETUDE" to "Étude", "PV" to "Procès-verbal", "PLAN" to "Plan", "MARCHE" to "Marché", "PHOTO_ANCIENNE" to "Photo ancienne", "AUTRE" to "Autre",
+            "CONVENTION" to "Convention", "VPF" to "VPF", "VTA" to "VTA (visite technique approfondie)", "POSTCRUE" to "Rapport post-crue",
+            "EDD" to "Étude de dangers", "ARRETE" to "Arrêté", "ETUDE" to "Étude", "PV" to "PV de travaux", "PLAN" to "Plan",
+            "MARCHE" to "Marché", "COURRIER" to "Courrier", "PHOTO_ANCIENNE" to "Photo ancienne", "AUTRE" to "Autre", "A_CLASSER" to "À classer",
         ),
         // classe SIRS → liste de types correspondante (colonne « parent »)
         "LocalClasseSingularite" to listOf(

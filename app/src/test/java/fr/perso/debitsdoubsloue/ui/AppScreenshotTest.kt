@@ -407,6 +407,35 @@ class AppScreenshotTest {
         waitText("Borne enregistrée", 20_000)
         Thread.sleep(800); rule.waitForIdle()
         shot("72_carte_apres_saisies")
+        // ---- v2.4 : documents d'ouvrage (fichiers fictifs)
+        kotlinx.coroutines.runBlocking {
+            app.digues.read { b ->
+                val t = b.db.query("troncon", listOf("libelle"), "libelle=?", arrayOf("RG 1 T4")).first().uuid
+                val d = b.db.query("troncon", listOf("digue_id"), "uuid=?", arrayOf(t)).first().str("digue_id")!!
+                listOf(
+                    Triple("Convention de passage fictive", "CONVENTION", "digue" to d), Triple("VTA 2024 fictive", "VTA", "troncon" to t),
+                    Triple("Plan topographique fictif", "PLAN", "troncon" to t),
+                ).forEachIndexed { i, (titre, type, link) ->
+                    val st = b.documents.store("%PDF-1.4 fictif $i".byteInputStream(), "pdf")
+                    b.documents.add(mapOf("titre" to titre, "type" to type, "date" to "202${i + 2}-0${i + 3}-15", "chemin" to st.chemin, "taille" to (st.taille * 40_000),
+                        "mime" to "application/pdf"), listOf(fr.perso.debitsdoubsloue.digues.docs.DocLink(link.first, link.second)))
+                }
+            }
+        }
+        rule.onAllNodesWithContentDescription("Documents").onFirst().performClick()
+        waitText("Tous les documents")
+        waitText("VTA 2024 fictive")
+        shot("73_documents")
+        val pdf = java.io.File(rule.activity.cacheDir, "VTA_2025_digue_fictive.pdf").apply { writeText("%PDF-1.4 fictif") }
+        app.digues.incoming.value = listOf(android.net.Uri.fromFile(pdf))
+        waitText("Ajouter un document")
+        Thread.sleep(500); rule.waitForIdle()
+        shot("74_ajout_document")
+        clickText("Enregistrer", last = true)
+        waitText("Document ajouté", 20_000)
+        shot("75_document_ajoute")
+        back()
+        waitText("Digues & Terrain")
         rule.onAllNodesWithContentDescription("Réglages Digues").onFirst().performClick()
         waitText("Base affichée")
         shot("55_digues_reglages")

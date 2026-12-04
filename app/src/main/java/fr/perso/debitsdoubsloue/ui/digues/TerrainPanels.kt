@@ -460,7 +460,7 @@ fun ObservationForm(vm: TerrainViewModel, ui: TerrainUi, lists: Lists, modifier:
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lists: Lists, modifier: Modifier = Modifier) {
+fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lists: Lists, modifier: Modifier = Modifier, onDocs: (() -> Unit)? = null) {
     val base = vm.repo.base.value ?: return
     val isDes = s.table == "desordre"
     Card(modifier.padding(8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -485,6 +485,7 @@ fun DesordreSheetCard(vm: TerrainViewModel, s: DesordreSheet, ui: TerrainUi, lis
                 if (s.table != "borne") OutlinedButton(onClick = vm::openCameraForSheet) { Icon(Icons.Outlined.AddAPhoto, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Photo") }
                 if (isDes) OutlinedButton(onClick = vm::toggleStatusEdit) { Text("Statut") }
                 OutlinedButton(onClick = vm::showHistory) { Text("Historique") }
+                onDocs?.let { OutlinedButton(onClick = it) { Text("Documents") } }
                 if (vm.canDelete()) OutlinedButton(onClick = { vm.askDelete(true) }) { Text("Supprimer") }
             }
             if (ui.statusEdit) {

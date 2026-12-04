@@ -32,8 +32,8 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
     companion object {
         private const val APPLICATION_ID = 0x47504B47 // « GPKG »
         private const val USER_VERSION = 10300
-        /** 1 : v2.0 ; 2 : v2.1 (a_verifier, détail du journal). */
-        const val SCHEMA_VERSION = 2
+        /** 1 : v2.0 ; 2 : v2.1 (a_verifier, détail du journal) ; 3 : v2.4 (documents : mime, nom de fichier, Drive). */
+        const val SCHEMA_VERSION = 3
 
         private val L93_WKT = """PROJCS["RGF93 v1 / Lambert-93",GEOGCS["RGF93 v1",DATUM["Reseau_Geodesique_Francais_1993_v1",SPHEROID["GRS 1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4171"]],PROJECTION["Lambert_Conformal_Conic_2SP"],PARAMETER["latitude_of_origin",46.5],PARAMETER["central_meridian",3],PARAMETER["standard_parallel_1",49],PARAMETER["standard_parallel_2",44],PARAMETER["false_easting",700000],PARAMETER["false_northing",6600000],UNIT["metre",1],AXIS["Easting",EAST],AXIS["Northing",NORTH],AUTHORITY["EPSG","2154"]]"""
         private val WGS84_WKT = """GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4326"]]"""
@@ -59,6 +59,7 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
                 val have = db.rawQuery("PRAGMA table_info(${t.name})", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(1)) } }
                 t.cols.filter { it.name !in have }.forEach { c -> db.execSQL("ALTER TABLE ${t.name} ADD COLUMN ${c.name} ${sqlType(c.type)}") }
             }
+            seedLocalLists() // nouvelles valeurs des listes propres à l'appli (les valeurs existantes ne sont pas touchées)
             db.execSQL("INSERT OR REPLACE INTO app_meta VALUES ('schema_version', '$SCHEMA_VERSION')")
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -148,6 +149,11 @@ class TerrainDb private constructor(val file: File, val db: SQLiteDatabase, val 
                 st.executeInsert()
             }
         }
+        seedLocalLists()
+    }
+
+    private fun seedLocalLists() {
+        val st = db.compileStatement("INSERT OR IGNORE INTO ref_valeur (liste, code, libelle, abrege, parent, ordre, actif) VALUES (?,?,?,?,?,?,1)")
         for ((liste, items) in Schema.localLists) items.forEachIndexed { i, (code, lib) ->
             st.clearBindings()
             st.bindString(1, liste); st.bindString(2, code); st.bindString(3, lib); st.bindString(4, code)

@@ -29,6 +29,7 @@ import java.util.zip.ZipInputStream
 /** Base ouverte et son index de carte. */
 class OpenBase(val db: TerrainDb, val engine: LayerEngine, val demo: Boolean, val openMillis: Long) {
     val editor = fr.perso.debitsdoubsloue.digues.terrain.TerrainEditor(db)
+    val documents = fr.perso.debitsdoubsloue.digues.docs.Documents(db)
     val photos = fr.perso.debitsdoubsloue.digues.terrain.PhotoStore(db.file.parentFile!!)
 }
 
@@ -218,6 +219,53 @@ class DiguesRepository(private val context: Context) {
 
     /** Copie une photo brute dans le dossier de la base (redimensionnée) ; renvoie son chemin relatif. */
     suspend fun storePhoto(raw: File): String = withContext(Dispatchers.IO) { open().photos.importJpeg(raw).also { raw.delete() } }
+
+    // ------------------------------------------------------------------ documents
+
+    /** Limite du cache local des documents (octets), 1 Go par défaut. */
+    var docCacheLimit: Long
+        get() = sp.getLong("doc_cache", 1_000_000_000L)
+        set(v) { sp.edit().putLong("doc_cache", v).apply() }
+    /** Documents épinglés (gardés sur le téléphone quoi qu'il arrive). */
+    var pinnedDocs: Set<String>
+        get() = sp.getStringSet("doc_pinned", emptySet()) ?: emptySet()
+        set(v) { sp.edit().putStringSet("doc_pinned", v).apply() }
+
+    /** Fichiers reçus par « Partager → Débits Doubs-Loue », en attente d'être classés. */
+    val incoming = MutableStateFlow<List<Uri>>(emptyList())
+
+    data class PickedFile(val name: String, val mime: String?, val size: Long?)
+
+    fun describe(uri: Uri): PickedFile {
+        var name: String? = null; var size: Long? = null
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) { name = c.getString(0); if (!c.isNull(1)) size = c.getLong(1) }
+            }
+        }
+        val n = name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "document"
+        return PickedFile(n, context.contentResolver.getType(uri), size)
+    }
+
+    /** Ajoute un document : copie du fichier dans le dossier de la base, fiche et rattachements. */
+    suspend fun addDocument(uri: Uri, meta: Map<String, Any?>, links: List<fr.perso.debitsdoubsloue.digues.docs.DocLink>): String {
+        val f = describe(uri)
+        return edit { b ->
+            val st = context.contentResolver.openInputStream(uri)!!.use { b.documents.store(it, fr.perso.debitsdoubsloue.digues.docs.FileNames.extension(f.name)) }
+            val m = HashMap(meta)
+            m["chemin"] = st.chemin; m["taille"] = st.taille; m["empreinte"] = st.empreinte; m["nom_fichier"] = f.name
+            m["mime"] = f.mime?.takeIf { it != "application/octet-stream" } ?: fr.perso.debitsdoubsloue.digues.docs.FileNames.mimeOf(f.name)
+            if (m["auteur"] == null) m["auteur"] = agent.ifBlank { null }
+            b.documents.add(m, links).also { b.documents.trimCache(docCacheLimit, pinnedDocs) }
+        }
+    }
+
+    /** Ouverture d'un document : fichier local (marqué « récemment ouvert » pour le cache), ou null s'il n'est pas sur le téléphone. */
+    suspend fun openDocument(uuid: String): File? = read { b ->
+        b.documents.get(uuid)?.chemin?.let { c -> b.documents.file(c).takeIf { it.exists() }?.also { b.documents.touch(c) } }
+    }
+
+    suspend fun docCacheUsage(): Pair<Long, Int> = read { b -> b.documents.cacheEntries(pinnedDocs).let { l -> l.sumOf { it.bytes } to l.size } }
 
     // ------------------------------------------------------------------ sauvegardes et export
 

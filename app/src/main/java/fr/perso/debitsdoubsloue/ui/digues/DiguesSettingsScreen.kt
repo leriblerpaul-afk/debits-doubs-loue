@@ -173,6 +173,16 @@ fun DiguesSettingsScreen(onBack: () -> Unit, onImport: () -> Unit, vm: DiguesToo
                     }
                 }
             }
+            DSection("Documents (conventions, VTA, plans…)") {
+                Note("Sur ce téléphone : ${fr.perso.debitsdoubsloue.digues.docs.FileNames.size(ui.docUsage.first).ifBlank { "0 o" }} dans ${ui.docUsage.second} fichier(s).")
+                Text("Place maximale pour les documents", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(250_000_000L to "250 Mo", 500_000_000L to "500 Mo", 1_000_000_000L to "1 Go", 2_000_000_000L to "2 Go", 5_000_000_000L to "5 Go").forEach { (v, l) ->
+                        androidx.compose.material3.FilterChip(selected = ui.docLimit == v, onClick = { vm.setDocLimit(v) }, label = { Text(l) })
+                    }
+                }
+                Note("Au-delà, les documents les moins récemment ouverts sont retirés du téléphone, sauf ceux épinglés. Tant que le travail en équipe (Drive partagé) n'est pas activé, aucun document n'est retiré : le téléphone en a le seul exemplaire. La liste des types de documents se modifie avec les listes de référence (export / import CSV, liste « LocalTypeDocument »).")
+            }
             DSection("Sauvegardes automatiques") {
                 Note("Une copie de la base de travail chaque jour, les 7 dernières sont gardées sur le téléphone (exclues des sauvegardes Google). Pensez à exporter régulièrement vers un autre support.")
                 ui.backups.take(7).forEach { f -> Text("• ${f.name} (${"%.1f".format(f.length() / 1e6)} Mo)", style = MaterialTheme.typography.bodySmall) }

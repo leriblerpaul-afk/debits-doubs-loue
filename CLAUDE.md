@@ -87,7 +87,12 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   Route de départ `public` = tableau de bord (`ui/publicdata/` : Summaries pur testé, DashboardViewModel sur les caches,
   pluie = moyenne sur le bassin niveau 0). Rubriques home/nappes/crues/pluie enveloppées dans `RubriqueFrame` (onglets en
   haut, insets barre d'état consommés), ouvertes par `openRubrique` (popUpTo public). `NavMemory` (SharedPreferences
-  « navigation ») : dernier onglet + dernière rubrique, lus avant la 1re mise à jour. Suite : v2.4 documents locaux,
+  « navigation ») : dernier onglet + dernière rubrique, lus avant la 1re mise à jour.
+  v2.4 : documents (`digues/docs/` : Documents = store SHA-256 + liens multiples + héritage ancestors + search ;
+  CachePolicy pur (LRU, jamais épinglés ni sans drive_id) ; FileNames (type deviné par préfixe CONV_/VPF_/VTA_…)).
+  Schéma GPKG v3 (document.mime/nom_fichier/drive_id ; listes locales re-semées INSERT OR IGNORE). UI : routes
+  digues_docs[/{table}/{uuid}], digues_doc/{uuid} (PdfRenderer + Mutex, LruCache), scanner ML Kit, partage entrant
+  (MainActivity singleTop, intent-filter SEND → repo.incoming). Suite :
   v2.5 synchro Drive partagé (PRÉSENTER le schéma + actions admin et ATTENDRE la validation avant de coder).
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).

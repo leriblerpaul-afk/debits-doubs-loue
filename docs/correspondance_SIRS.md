@@ -167,6 +167,28 @@ colonnes `*_libelle` à côté de chaque code SIRS, `urgence_niveau` (0 à 3), `
 | `typologieTronconId` | `typologie` | `RefTypologieTroncon` |
 | `typeRiveId` | `rive` | `RefRive` |
 
+## Documents par ouvrage
+
+Table `document` (métadonnées seulement : titre, type, date, auteur, mots-clés, chemin du fichier, taille, empreinte
+SHA-256, format, nom d'origine, identifiant Drive) et `document_lien` (un document peut être rattaché à plusieurs
+objets : système, digue, tronçon, désordre, singularité). Les fichiers sont rangés à part (`documents/`).
+
+Types (`LocalTypeDocument`, modifiable) et listes SIRS correspondantes :
+
+| Type appli | SIRS |
+|---|---|
+| Convention | `RefConvention` (le type précis de convention reste à choisir dans la liste SIRS lors d'un versement) |
+| VPF | `RefRapportEtude` 12 « Rapport de surveillance » ou 14 « Visite de Surveillance Programmée » (à confirmer) |
+| VTA | `RefRapportEtude` 17 « Visite Technique Approfondie » |
+| Rapport post-crue | `RefRapportEtude` 16 « Visite Post-Crue » |
+| Étude de dangers | `RefRapportEtude` 6 « Etude de dangers » |
+| Arrêté | `RefRapportEtude` 1 « Arreté » |
+| Étude | `RefRapportEtude` 9 « Geotechnique » / 10 « Morphologie » / 3 « Divers » selon le cas |
+| PV de travaux | `RefRapportEtude` 4 « Dossier des ouvrages exécutés » ou 18 « Petites réparations » |
+| Plan | `RefDocumentGrandeEchelle` 2 « Plan topographique » (1 « Coupe d'ouvrage », 3 « Sondage ») |
+| Courrier | `RefRapportEtude` 2 « Courrier » |
+| Marché, Photo ancienne, Autre, À classer | `RefRapportEtude` 3 « Divers » |
+
 ## Ce qui est propre à l'appli
 
 - Colonnes communes à toutes les tables : `uuid`, `cree_le`, `modifie_le`, `cree_par`, `appareil_id`,

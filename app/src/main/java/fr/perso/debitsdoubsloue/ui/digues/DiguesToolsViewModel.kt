@@ -48,6 +48,8 @@ data class ToolsUi(
     val snapDistance: Double = 30.0,
     val importDistance: Double = 50.0,
     val perf: Map<String, Double> = emptyMap(),
+    val docLimit: Long = 1_000_000_000L,
+    val docUsage: Pair<Long, Int> = 0L to 0,
 )
 
 class DiguesToolsViewModel(application: Application) : AndroidViewModel(application) {
@@ -67,12 +69,19 @@ class DiguesToolsViewModel(application: Application) : AndroidViewModel(applicat
                 demo = b.demo, demoExists = repo.demoExists(), refLists = lists.size, refValues = lists.sumOf { l -> l.second },
                 backups = repo.backups(), offline = offline, imports = imports,
                 snapDistance = repo.snapDistance, importDistance = repo.importDistance, perf = repo.perf.toMap(),
+                docLimit = repo.docCacheLimit, docUsage = repo.docCacheUsage(),
             )
         }
     }
 
     fun setSnap(v: Double) { repo.snapDistance = v; _ui.update { it.copy(snapDistance = v) } }
     fun setImportDistance(v: Double) { repo.importDistance = v; _ui.update { it.copy(importDistance = v) } }
+
+    fun setDocLimit(v: Long) = work("Cache des documents…") {
+        repo.docCacheLimit = v
+        val freed = repo.read { b -> b.documents.trimCache(v, repo.pinnedDocs) }
+        if (freed > 0) "${fr.perso.debitsdoubsloue.digues.docs.FileNames.size(freed)} libérés." else null
+    }
 
     fun setAgent(v: String) { repo.agent = v; _ui.update { it.copy(agent = v) } }
 

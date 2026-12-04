@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -76,7 +77,10 @@ import fr.perso.debitsdoubsloue.ui.theme.Charte
 private val panel = Color.White.copy(alpha = 0.94f)
 
 @Composable
-fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewModel = viewModel(), terrain: TerrainViewModel = viewModel()) {
+fun DiguesScreen(
+    onSettings: () -> Unit, onImport: () -> Unit, onDocuments: (String?, String?) -> Unit = { _, _ -> },
+    vm: DiguesViewModel = viewModel(), terrain: TerrainViewModel = viewModel(),
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val tui by terrain.ui.collectAsStateWithLifecycle()
     val lists by terrain.lists.collectAsStateWithLifecycle()
@@ -200,6 +204,7 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                     }
                     RoundButton(Icons.Outlined.Search, "Rechercher") { search = true }
                 }
+                RoundButton(Icons.Outlined.Description, "Documents") { onDocuments(null, null) }
                 RoundButton(Icons.Outlined.Layers, "Couches") { showLayers = !showLayers }
                 RoundButton(Icons.Outlined.Settings, "Réglages Digues") { onSettings() }
             }
@@ -304,10 +309,11 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
                 val ae = ui.attrEdit
                 if (ae != null) AttrEditCard(ae, vm, Modifier.align(Alignment.BottomCenter))
                 else FicheCard(f, onClose = { vm.select(null) }, modifier = Modifier.align(Alignment.BottomCenter),
-                    onEdit = if (f.layer in listOf(DLayer.SYSTEME, DLayer.DIGUE, DLayer.TRONCON)) ({ vm.startAttrEdit() }) else null)
+                    onEdit = if (f.layer in listOf(DLayer.SYSTEME, DLayer.DIGUE, DLayer.TRONCON)) ({ vm.startAttrEdit() }) else null,
+                    onDocs = if (f.layer in listOf(DLayer.SYSTEME, DLayer.DIGUE, DLayer.TRONCON)) ({ onDocuments(f.layer.table, f.uuid) }) else null)
             }
         }
-        TerrainLayer(terrain, tui, lists, fix, map, ui, onFabPhoto = { withPerms(true) { terrain.openCamera(Mode.NONE) } }, onFabPoint = { withPerms(false) { terrain.startPoint(map.lon, map.lat) } }, onDeselect = { vm.highlight(null) })
+        TerrainLayer(terrain, tui, lists, fix, map, ui, onDocuments = onDocuments, onFabPhoto = { withPerms(true) { terrain.openCamera(Mode.NONE) } }, onFabPoint = { withPerms(false) { terrain.startPoint(map.lon, map.lat) } }, onDeselect = { vm.highlight(null) })
         if (map.zoom < 12 && !ui.empty && (ui.counts[DLayer.DESORDRE] ?: 0) > 0 && ui.fiche == null && tui.mode == Mode.NONE && tui.sheet == null) {
             Text(
                 "Zoomez pour voir les désordres",
@@ -322,6 +328,7 @@ fun DiguesScreen(onSettings: () -> Unit, onImport: () -> Unit, vm: DiguesViewMod
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.TerrainLayer(
     terrain: TerrainViewModel, tui: TerrainUi, lists: Lists, fix: fr.perso.debitsdoubsloue.digues.terrain.Fix?, map: MapState, ui: DiguesUi,
+    onDocuments: (String?, String?) -> Unit,
     onFabPhoto: () -> Unit, onFabPoint: () -> Unit, onDeselect: () -> Unit,
 ) {
     val bar = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)
@@ -361,7 +368,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TerrainLayer(
         Mode.FORM -> DesordreForm(terrain, tui, lists, fix, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.72f))
         Mode.OBSERVATION -> ObservationForm(terrain, tui, lists, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.72f))
         Mode.NONE -> {
-            tui.sheet?.let { s -> DesordreSheetCard(terrain, s, tui, lists, Modifier.align(Alignment.BottomCenter)) }
+            tui.sheet?.let { s -> DesordreSheetCard(terrain, s, tui, lists, Modifier.align(Alignment.BottomCenter), onDocs = if (s.table != "borne") ({ onDocuments(s.table, s.uuid) }) else null) }
             if (tui.sheet == null && ui.fiche == null && !ui.empty) Column(
                 Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End,
             ) {
@@ -480,7 +487,7 @@ private fun AttrEditCard(ae: AttrEdit, vm: DiguesViewModel, modifier: Modifier) 
 }
 
 @Composable
-private fun FicheCard(f: Fiche, onClose: () -> Unit, modifier: Modifier, onEdit: (() -> Unit)? = null) {
+private fun FicheCard(f: Fiche, onClose: () -> Unit, modifier: Modifier, onEdit: (() -> Unit)? = null, onDocs: (() -> Unit)? = null) {
     Card(modifier.padding(8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -490,7 +497,10 @@ private fun FicheCard(f: Fiche, onClose: () -> Unit, modifier: Modifier, onEdit:
                 }
                 IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Fermer la fiche") }
             }
-            onEdit?.let { OutlinedButton(onClick = it) { Text("Modifier les attributs") } }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                onEdit?.let { OutlinedButton(onClick = it) { Text("Modifier les attributs") } }
+                onDocs?.let { OutlinedButton(onClick = it) { Icon(Icons.Outlined.Description, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Documents") } }
+            }
             Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                 f.rows.forEach { r ->
                     Row(Modifier.padding(vertical = 2.dp)) {
