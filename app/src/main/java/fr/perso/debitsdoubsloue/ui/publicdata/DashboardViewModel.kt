@@ -97,7 +97,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         fun mm(r: Summaries.Rain?) = r?.let { "%.1f mm".format(it.mean).replace('.', ',') } ?: "—"
         return Tile(
             "Tombé 24 h : ${mm(past)}",
-            "Prévu 24 h : " + if (app.secrets.hasKey.value) mm(future) else "clé Météo-France à saisir dans Pluie" +
+            "Prévu 24 h : " + (if (app.secrets.hasKey.value) mm(future) else "clé Météo-France à saisir dans Pluie") +
                 (past?.let { "\nMaximum local tombé : ${"%.0f".format(it.max)} mm" } ?: ""),
             if ((future?.mean ?: 0.0) >= 30 || (past?.mean ?: 0.0) >= 30) 2 else 0,
         )

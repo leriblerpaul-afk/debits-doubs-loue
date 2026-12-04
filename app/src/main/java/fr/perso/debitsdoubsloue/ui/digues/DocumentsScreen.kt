@@ -211,7 +211,8 @@ private fun DocRow(d: DocInfo, typeLabel: String, pinned: Boolean, onPin: () -> 
 @Composable
 private fun DocFormCard(vm: DocumentsViewModel, f: DocForm, ui: DocsUi, modifier: Modifier) {
     Card(modifier.fillMaxWidth().padding(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(8.dp)) {
-        Column(Modifier.padding(14.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp).heightIn(max = 600.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Ajouter un document", style = MaterialTheme.typography.titleMedium, color = Charte.Marine, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton(onClick = vm::cancelForm) { Icon(Icons.Outlined.Close, "Annuler l'ajout") }
@@ -232,7 +233,9 @@ private fun DocFormCard(vm: DocumentsViewModel, f: DocForm, ui: DocsUi, modifier
             f.objHits.forEach { (l, name, kind) ->
                 Text("$kind · $name", modifier = Modifier.fillMaxWidth().clickable { vm.addLink(l, "$kind · $name") }.padding(vertical = 6.dp))
             }
-            Row {
+        }
+            // boutons toujours visibles, sous la partie qui défile
+            Row(Modifier.padding(top = 6.dp)) {
                 TextButton(onClick = vm::cancelForm) { Text("Annuler") }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = vm::saveForm, enabled = !ui.busy) { Text(if (ui.busy) "Copie…" else "Enregistrer") }
