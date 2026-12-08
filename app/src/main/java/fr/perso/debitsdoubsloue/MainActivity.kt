@@ -124,6 +124,10 @@ class MainActivity : ComponentActivity() {
                                 onSettings = { nav.navigate("settings") },
                             )
                         } }
+                        composable("qualite") { fr.perso.debitsdoubsloue.ui.publicdata.RubriqueFrame("qualite", onSelect = { openRubrique(it) }) {
+                            fr.perso.debitsdoubsloue.ui.qualite.QualiteMapScreen(onOpen = { code -> nav.navigate("qualite/$code") })
+                        } }
+                        composable("qualite/{code}") { fr.perso.debitsdoubsloue.ui.qualite.QualiteStationScreen(onBack = { nav.popBackStack() }) }
                         composable("crue/{code}") { CrueStationScreen(onBack = { nav.popBackStack() }) }
                         composable("crues_manage") { CruesManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("crues_add") }) }
                         composable("crues_add") { CruesAddScreen(onBack = { nav.popBackStack() }) }

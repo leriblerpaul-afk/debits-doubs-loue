@@ -24,6 +24,7 @@ data class Tile(val headline: String, val detail: String, val level: Int = 0)
 data class DashboardState(
     val rivers: Tile? = null, val nappes: Tile? = null, val crues: Tile? = null, val pluie: Tile? = null,
     val update: fr.perso.debitsdoubsloue.data.UpdateInfo? = null,
+    val qualite: Tile? = null,
 )
 
 /**
@@ -56,6 +57,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { _state.update { it.copy(nappes = runCatching { nappes() }.getOrElse { Tile("—", "Données indisponibles") }) } }
         viewModelScope.launch { _state.update { it.copy(crues = runCatching { crues() }.getOrElse { Tile("—", "Vigilance indisponible") }) } }
         viewModelScope.launch { _state.update { it.copy(pluie = runCatching { pluie() }.getOrElse { Tile("—", "Pluie indisponible") }) } }
+        viewModelScope.launch { _state.update { it.copy(qualite = runCatching { qualite() }.getOrElse { Tile("—", "Liste des stations indisponible") }) } }
     }
 
     private suspend fun rivers(): Tile {
@@ -98,6 +100,15 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val max = Summaries.vigiMax(levels)
         val name = when (max) { 2 -> "Jaune"; 3 -> "Orange"; 4 -> "Rouge"; else -> "Vert" }
         return Tile("Vigilance $name", if (levels.isEmpty()) "État pas encore connu" else "Couleur la plus élevée sur nos ${levels.size} tronçons", max)
+    }
+
+    /** Liste embarquée : aucun appel réseau. */
+    private suspend fun qualite(): Tile = withContext(Dispatchers.Default) {
+        val l = app.qualite.stations
+        Tile(
+            "${l.size} stations dans le bassin",
+            "${l.count { it.pc != null }} physico-chimie · ${l.count { it.bio != null }} invertébrés · ${l.count { it.fish != null }} poissons\nNotes colorées par classe de qualité, espèces inventoriées",
+        )
     }
 
     private suspend fun pluie(): Tile {

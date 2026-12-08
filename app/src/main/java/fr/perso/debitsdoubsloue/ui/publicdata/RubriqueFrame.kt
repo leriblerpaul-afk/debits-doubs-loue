@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -19,17 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 
 /** Rubriques de l'onglet « Données publiques » (route → libellé). */
-val RUBRIQUES = listOf("home" to "Rivières", "nappes" to "Nappes", "crues" to "Crues", "pluie" to "Pluie")
+val RUBRIQUES = listOf("home" to "Rivières", "nappes" to "Nappes", "crues" to "Crues", "pluie" to "Pluie", "qualite" to "Qualité")
 
 /** Barre d'onglets en haut d'une rubrique : on passe de l'une à l'autre sans revenir à l'accueil. */
 @Composable
 fun RubriqueFrame(current: String, onSelect: (String) -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            PrimaryTabRow(
+            // défilante si l'écran est étroit (5 rubriques), sinon répartie sur toute la largeur
+            PrimaryScrollableTabRow(
                 selectedTabIndex = RUBRIQUES.indexOfFirst { it.first == current }.coerceAtLeast(0),
                 modifier = Modifier.statusBarsPadding(),
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                edgePadding = 0.dp,
             ) {
                 RUBRIQUES.forEach { (r, label) ->
                     Tab(selected = r == current, onClick = { if (r != current) onSelect(r) }, text = {

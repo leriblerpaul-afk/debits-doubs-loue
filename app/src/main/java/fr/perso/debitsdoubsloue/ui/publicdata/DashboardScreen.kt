@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Umbrella
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.Water
@@ -66,6 +67,7 @@ fun DashboardScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, vm: Dashbo
         DashTile("Nappes", Icons.Outlined.Layers, Charte.Vert, s.nappes) { onOpen("nappes") }
         DashTile("Crues", Icons.Outlined.Warning, s.crues?.let { VigiColors.of(it.level) } ?: Charte.Marine, s.crues, vigi = true) { onOpen("crues") }
         DashTile("Pluie", Icons.Outlined.Umbrella, Charte.Marine, s.pluie) { onOpen("pluie") }
+        DashTile("Qualité de l'eau", Icons.Outlined.Science, Charte.Vert, s.qualite) { onOpen("qualite") }
         // temps des dernières mises à jour réseau (toutes les rubriques sont préchargées au lancement)
         val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as fr.perso.debitsdoubsloue.DebitsApp
         val updated by app.live.updated.collectAsStateWithLifecycle()

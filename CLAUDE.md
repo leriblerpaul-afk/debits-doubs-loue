@@ -102,6 +102,14 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   Prochaines étapes demandées : étiage/restrictions VigiEau (communes du SMDL), qualité (Naïades, SEQ-Eau v2),
   hydrobiologie + poissons (carte des stations, notes colorées, tableau des espèces), mode crise + temps de propagation,
   bulletins PDF. Règles : même charte, ergonomie, et RAPIDITÉ avant tout.
+- v3.1 : rubrique Qualité (`qualite/` : Classes.kt = SeqEau v2 grille aptitude biologie (PDF MEDD/agences 21/03/2003)
+  + nitrates classes de qualité 2/10/25/50, classe annuelle = P90 (P10 O2) dès 10 mesures sinon la pire ; BioIndices
+  I2M2 0,665/0,443/0,295/0,148, IBGN/IBD 17/13/9/5 indicatifs, IBMR trophie, IPR = classe fournie par l'API).
+  Liste des stations embarquée `assets/qualite_stations.json` générée par `tools/qualite/build_stations.py`
+  (station_pc ≈ 60 s par département ; operation_pc limité à 20 000 lignes → découpage ; QUALITE_CACHE=dossier).
+  `QualiteRepository` : cache fichier `files/qualite/*.json` 7 jours ; hydrobio/taxons exige des dates-heures
+  (…T00:00:00Z) et une fenêtre autour du jour ; poissons = somme des effectif_lot par code_lot (tous passages).
+  UI `ui/qualite/` (carte TileMap + fiche à onglets). Codes Sandre des paramètres vérifiés via l'API.
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 

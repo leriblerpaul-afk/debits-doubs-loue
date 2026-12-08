@@ -19,6 +19,13 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   groupées (2 requêtes Hub'Eau pour toutes les stations au lieu de 2 par station, idem pour les nappes et VigiCrues).
   Chaque écran affiche immédiatement les dernières valeurs connues puis se met à jour tout seul ; le radar s'affiche
   avant les prévisions. Le temps des dernières mises à jour est indiqué en bas du tableau de bord.
+- **Qualité de l'eau et biologie (v3.1)** : rubrique « Qualité » avec la carte des stations du bassin du Doubs
+  (physico-chimie Naïades, invertébrés, poissons ; filtre par réseau, recherche par station, cours d'eau ou commune).
+  Fiche d'une station : **synthèse SEQ-Eau v2 par année** et par altération (couleurs bleu → rouge), chaque paramètre
+  avec sa dernière mesure, sa classe annuelle (90e percentile) et le graphique de toutes ses mesures sur fond de classes ;
+  **indices biologiques** (I2M2, IBGN, IBD, IBMR) colorés par classe et **tableau des macroinvertébrés** inventoriés ;
+  **pêches électriques** (IPR et sa classe) et **tableau des espèces pêchées**. Liste des stations embarquée
+  (`tools/qualite/build_stations.py`) et données de chaque station gardées sur le téléphone : ouverture instantanée.
 - **Volet Digues** : retiré de cette appli en v3.0 (consacrée aux données publiques). Tout le travail est conservé dans
   la branche `digues` du dépôt (état v2.4.0), pour une appli dédiée.
 

@@ -26,6 +26,7 @@ class DebitsApp : Application() {
     val meteoFrance by lazy { fr.perso.debitsdoubsloue.meteo.MeteoFranceClient(secrets) }
     val meteo by lazy { fr.perso.debitsdoubsloue.meteo.MeteoRepository(this, meteoFrance) }
     val vigicrues by lazy { fr.perso.debitsdoubsloue.vigicrues.VigicruesRepository(database.vigicruesDao(), database.dao(), repository) }
+    val qualite by lazy { fr.perso.debitsdoubsloue.qualite.QualiteRepository(this) }
     val live by lazy { fr.perso.debitsdoubsloue.data.LiveRefresh(this) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

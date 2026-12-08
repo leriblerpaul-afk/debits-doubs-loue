@@ -298,4 +298,42 @@ class AppScreenshotTest {
         scrollTo("Crues et alertes")
         shot("48_reglages_crues")
     }
+
+    @Test fun qualite() {
+        waitText("Données publiques")
+        rule.onAllNodesWithContentDescription("Ouvrir Qualité de l'eau").onFirst().performScrollTo().performClick()
+        waitText("Physico-chimie (")
+        Thread.sleep(4000); rule.waitForIdle()
+        shot("80_qualite_carte")
+        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput(STATION_QUALITE)
+        rule.waitUntil(20_000) { rule.onAllNodesWithText(STATION_QUALITE, substring = true, ignoreCase = true).fetchSemanticsNodes().size >= 2 }
+        shot("81_qualite_recherche")
+        rule.onAllNodesWithText(STATION_QUALITE, substring = true, ignoreCase = true).onLast().performClick()
+        waitText("Voir la fiche", 10_000)
+        Thread.sleep(2500); rule.waitForIdle()
+        shot("82_qualite_station")
+        rule.onAllNodesWithContentDescription("Voir la fiche").onFirst().performClick()
+        waitText("Synthèse par année", 120_000)
+        Thread.sleep(1000); rule.waitForIdle()
+        shot("83_qualite_physicochimie")
+        clickText("Nitrates")
+        Thread.sleep(800); rule.waitForIdle()
+        scrollTo("Limites de classes")
+        shot("84_qualite_parametre")
+        clickText("Invertébrés")
+        waitText("Indices par prélèvement", 120_000)
+        rule.waitUntil(120_000) { rule.onAllNodesWithText("individus", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("85_qualite_invertebres")
+        scrollTo("individus")
+        shot("86_qualite_invertebres_taxons")
+        clickText("Poissons")
+        waitText("Pêches électriques", 120_000)
+        rule.waitUntil(120_000) { rule.onAllNodesWithText("individus", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("87_qualite_poissons")
+        scrollTo("individus")
+        shot("88_qualite_especes")
+    }
 }
+
+/** Station de la capture « qualité » (physico-chimie, invertébrés et poissons). */
+private const val STATION_QUALITE = "Loue à Mouthier"
