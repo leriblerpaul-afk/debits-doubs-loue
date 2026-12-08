@@ -134,7 +134,12 @@ class AppScreenshotTest {
         rule.onAllNodesWithContentDescription("Retour").onFirst().performClick()
         waitText("Rivières")
         rule.onAllNodesWithText("Nappes", useUnmergedTree = true).onLast().performClick()
-        waitText("Arc-et-Senans", 120_000)
+        // liste affichée tout de suite depuis le cache : on attend que la station existe (éventuellement hors écran)
+        rule.waitUntil(120_000) {
+            rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() &&
+                runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Arc-et-Senans")) }.isSuccess
+        }
+        rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.waitUntil(120_000) { rule.onAllNodesWithText("m sous le sol", substring = true).fetchSemanticsNodes().isNotEmpty() }
         Thread.sleep(3000)
         shot("20_nappes")
@@ -272,7 +277,9 @@ class AppScreenshotTest {
         scrollTo("Crues historiques")
         shot("45_crue_historique")
         back()
-        waitText("Mes alertes")
+        rule.waitUntil(30_000) {
+            runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Mes alertes")) }.isSuccess
+        }
         rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         rule.onAllNodesWithContentDescription("Gérer les stations VigiCrues").onFirst().performClick()
         waitText("Ajouter une station")
