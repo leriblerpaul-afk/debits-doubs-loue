@@ -43,12 +43,9 @@ fun RubriqueFrame(current: String, onSelect: (String) -> Unit, content: @Composa
     }
 }
 
-/** Mémoire de navigation : dernier onglet du bas et dernière rubrique ouverte. */
+/** Mémoire de navigation : dernière rubrique ouverte. */
 class NavMemory(context: Context) {
     private val sp = context.getSharedPreferences("navigation", Context.MODE_PRIVATE)
-    var lastTab: String
-        get() = sp.getString("tab", "public") ?: "public"
-        set(v) { sp.edit().putString("tab", v).apply() }
     var lastRubrique: String?
         get() = sp.getString("rubrique", null)
         set(v) { sp.edit().putString("rubrique", v).apply() }
@@ -56,9 +53,8 @@ class NavMemory(context: Context) {
     /** À appeler à chaque changement d'écran. */
     fun onRoute(route: String?) {
         when {
-            route == "digues" -> lastTab = "digues"
-            route == "public" -> { lastTab = "public"; lastRubrique = null }
-            RUBRIQUES.any { it.first == route } -> { lastTab = "public"; lastRubrique = route }
+            route == "public" -> lastRubrique = null
+            RUBRIQUES.any { it.first == route } -> lastRubrique = route
         }
     }
 }

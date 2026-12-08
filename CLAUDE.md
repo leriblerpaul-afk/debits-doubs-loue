@@ -94,6 +94,14 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   digues_docs[/{table}/{uuid}], digues_doc/{uuid} (PdfRenderer + Mutex, LruCache), scanner ML Kit, partage entrant
   (MainActivity singleTop, intent-filter SEND → repo.incoming). Suite :
   v2.5 synchro Drive partagé (PRÉSENTER le schéma + actions admin et ATTENDRE la validation avant de coder).
+- **v3.0 : volet Digues RETIRÉ de cette appli** (tout est dans la branche `digues`, état v2.4.0 ; plus de barre du bas :
+  tableau de bord `public` + onglets de rubriques). Rapidité : `data/LiveRefresh` (domaines RIVERS/NAPPES/CRUES/RADAR,
+  mutex + fraîcheur, `updated` observé par les VM qui rechargent le cache, `prefetchAll` au lancement du tableau de bord) ;
+  requêtes groupées `HydroRepository.refreshRealtimeMany` (code_entite séparés par virgules, champ code_station) et
+  `PiezoRepository.refreshMany` (bss_id multiples). Mesuré : 1 requête Hub'Eau = 1 à 3 s quelle que soit la taille.
+  Prochaines étapes demandées : étiage/restrictions VigiEau (communes du SMDL), qualité (Naïades, SEQ-Eau v2),
+  hydrobiologie + poissons (carte des stations, notes colorées, tableau des espèces), mode crise + temps de propagation,
+  bulletins PDF. Règles : même charte, ergonomie, et RAPIDITÉ avant tout.
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 

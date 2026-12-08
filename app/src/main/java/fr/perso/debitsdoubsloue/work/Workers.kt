@@ -20,24 +20,11 @@ class ArchiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     override suspend fun doWork(): Result {
         val repo = applicationContext.app.repository
         val stations = repo.stations()
-        var failures = 0
-        for (st in stations) {
-            runCatching { repo.refreshStation(st, hours = 48) }.onFailure { failures++ }
-        }
-        // Nappes : niveaux journaliers manquants et temps réel (quelques Ko)
-        val pz = applicationContext.app.piezoRepository
-        val wifi = fr.perso.debitsdoubsloue.util.Net.isUnmetered(applicationContext)
-        val allowFull = wifi || !applicationContext.app.prefs.current().wifiOnly
-        for (p in pz.piezos()) runCatching { pz.refresh(p, allowFull) }
-        return if (stations.isNotEmpty() && failures == stations.size && runAttemptCount < 3) Result.retry() else Result.success()
-    }
-}
-
-/** Sauvegarde locale quotidienne de la base Digues (7 jours conservés). */
-class DiguesBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result {
-        runCatching { applicationContext.app.digues.backup(keep = 7) }
-        return Result.success()
+        // requêtes groupées (2 pour toutes les stations, 2 pour tous les piézomètres)
+        val live = applicationContext.app.live
+        val ok = live.refresh(fr.perso.debitsdoubsloue.data.LiveRefresh.Domain.RIVERS)
+        live.refresh(fr.perso.debitsdoubsloue.data.LiveRefresh.Domain.NAPPES)
+        return if (stations.isNotEmpty() && !ok && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }
 
@@ -102,14 +89,7 @@ object Workers {
                     .build(),
             )
         }
-        wm.enqueueUniquePeriodicWork(
-            "digues-backup",
-            ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<DiguesBackupWorker>(1, TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiresStorageNotLow(true).build())
-                .setInitialDelay(2, TimeUnit.HOURS)
-                .build(),
-        )
+        wm.cancelUniqueWork("digues-backup") // module Digues retiré de cette appli (v3.0)
         wm.enqueueUniquePeriodicWork(
             "rain-prefetch",
             ExistingPeriodicWorkPolicy.UPDATE,

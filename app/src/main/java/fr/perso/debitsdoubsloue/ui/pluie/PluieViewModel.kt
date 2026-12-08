@@ -21,6 +21,8 @@ import fr.perso.debitsdoubsloue.meteo.Vigilance
 import fr.perso.debitsdoubsloue.util.Format
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -115,16 +117,20 @@ class PluieViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadStations() {
         val repo = app.repository
-        val out = ArrayList<MapStation>()
-        for (st in repo.stations()) {
-            val info = runCatching { repo.stationInfo(st.codeStation) }.getOrNull() ?: continue
-            val lat = info.latitude ?: continue
-            val lon = info.longitude ?: continue
-            val snap = runCatching { repo.snapshot(st) }.getOrNull()
-            val label = snap?.q?.let { "${Format.discharge(it.v)} m³/s" } ?: snap?.h?.let { "${Format.height(it.v)} m" }
-            out += MapStation(st.codeStation, st.shortName, lat, lon, label)
-            _stations.value = out.toList()
+        // toutes les stations en parallèle (coordonnées en cache après la première fois)
+        val list = kotlinx.coroutines.coroutineScope {
+            repo.stations().map { st ->
+                async {
+                    val info = runCatching { repo.stationInfo(st.codeStation) }.getOrNull() ?: return@async null
+                    val lat = info.latitude ?: return@async null
+                    val lon = info.longitude ?: return@async null
+                    val snap = runCatching { repo.snapshot(st) }.getOrNull()
+                    val label = snap?.q?.let { "${Format.discharge(it.v)} m³/s" } ?: snap?.h?.let { "${Format.height(it.v)} m" }
+                    MapStation(st.codeStation, st.shortName, lat, lon, label)
+                }
+            }.awaitAll().filterNotNull()
         }
+        _stations.value = list
     }
 
     // ---------------------------------------------------------------- chargement de la frise
@@ -141,12 +147,19 @@ class PluieViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.orEmpty()
             var msg: String? = if (radar == null) "Radar indisponible pour l'instant (relais en cours de démarrage ?)" else null
+            // le radar s'affiche tout de suite ; les prévisions (plus lentes) s'ajoutent ensuite à la frise
+            if (past.isNotEmpty()) {
+                val i0 = past.size - 1
+                _ui.update { it.copy(frames = past, nowIndex = i0, index = i0, loaded = 0, message = msg, busy = hasKey.value) }
+                refreshShown()
+            }
             val future = if (hasKey.value) safe { meteo.futureFrames(_ui.value.source, now) }
                 .onFailure { msg = errorText(it) }.getOrDefault(emptyList()) else emptyList()
             if (!hasKey.value) msg = null
             val frames = past + future
             val nowIdx = (past.size - 1).coerceAtLeast(0).let { if (past.isEmpty()) 0 else it }
-            _ui.update { it.copy(frames = frames, nowIndex = nowIdx, index = nowIdx, loaded = 0, message = msg, busy = false, runs = runsText()) }
+            // on garde l'image que l'utilisateur regarde peut-être déjà
+            _ui.update { it.copy(frames = frames, nowIndex = nowIdx, index = it.index.takeIf { i -> i in frames.indices && past.isNotEmpty() } ?: nowIdx, message = msg, busy = false, runs = runsText()) }
             if (hasKey.value) launch { safe { meteo.vigilance() }.onSuccess { v -> _ui.update { it.copy(vigilance = v) } } }
             refreshShown()
             // Chargement progressif : du plus proche de « maintenant » au plus lointain

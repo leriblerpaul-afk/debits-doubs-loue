@@ -18,6 +18,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import fr.perso.debitsdoubsloue.data.LiveRefresh
+import fr.perso.debitsdoubsloue.app
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -44,6 +48,7 @@ data class CruesState(
 )
 
 class CruesViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application.app
     private val repo = application.app.vigicrues
     private val _state = MutableStateFlow(CruesState())
     val state: StateFlow<CruesState> = _state.asStateFlow()
@@ -55,63 +60,73 @@ class CruesViewModel(application: Application) : AndroidViewModel(application) {
             repo.observeStations().collect { l ->
                 val codes = l.map { it.code }
                 if (codes != lastStations) {
-                    val added = codes.any { it !in lastStations }
+                    val added = lastStations.isNotEmpty() && codes.any { it !in lastStations }
                     lastStations = codes
-                    if (job == null || added) launchLoad(network = true) else launchLoad(network = false)
+                    launchLoad()
+                    if (added) refresh(0)
                 }
+            }
+        }
+        // mise à jour faite ailleurs (préchargement, alertes…) : on recharge depuis le cache
+        viewModelScope.launch {
+            app.live.updated.map { it[LiveRefresh.Domain.CRUES] }.distinctUntilChanged().collect { t ->
+                if (t != null) { launchLoad(); _state.update { it.copy(lastRefresh = t) } }
             }
         }
     }
 
+    /** Mise à jour réseau groupée (vigilance + mesures de toutes les stations en 3 requêtes), le cache restant affiché. */
     fun refresh(minIntervalMs: Long = 0) {
-        val last = _state.value.lastRefresh
-        if (last != null && System.currentTimeMillis() - last < minIntervalMs) return
         if (_state.value.refreshing) return
-        launchLoad(network = true)
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = !app.live.isFresh(LiveRefresh.Domain.CRUES, minIntervalMs)) }
+            val ok = app.live.refresh(LiveRefresh.Domain.CRUES, minIntervalMs)
+            job?.join()
+            load(repo.stations())
+            _state.update {
+                it.copy(
+                    refreshing = false,
+                    error = when {
+                        !ok -> "Mesures indisponibles (connexion ?) : affichage des dernières valeurs en mémoire."
+                        repo.cachedVigilance() == null -> "Vigilance indisponible pour le moment (connexion ?)."
+                        else -> null
+                    },
+                )
+            }
+            // fiches VigiCrues (crues historiques) manquantes : en arrière-plan, une fois par session
+            val missing = repo.stations().filter { repo.needsInfo(it) }
+            if (missing.isNotEmpty()) {
+                missing.forEach { runCatching { repo.ensureInfo(it) } }
+                launchLoad()
+            }
+        }
     }
 
     private var job: kotlinx.coroutines.Job? = null
-    private fun launchLoad(network: Boolean) {
+    private fun launchLoad() {
         job?.cancel()
-        job = viewModelScope.launch { load(repo.stations(), network) }
+        job = viewModelScope.launch { load(repo.stations()) }
     }
 
-    private suspend fun snapshot(s: VcStation, network: Boolean, level: Int): CrueSnapshot {
+    /** Résumé d'une station à partir du cache local (aucun appel réseau). */
+    private suspend fun snapshot(s: VcStation, level: Int): CrueSnapshot {
         val now = System.currentTimeMillis() / 1000
-        val hs = if (network) repo.observations(s.code, "H", 48) else hydroSeries(s.code, "H", now)
-        val qs = if (network) repo.observations(s.code, "Q", 48) else hydroSeries(s.code, "Q", now)
-        val st = if (network) runCatching { repo.ensureInfo(s) }.getOrDefault(s) else s
+        val hs = hydroSeries(s.code, "H", now)
+        val qs = hydroSeries(s.code, "Q", now)
         val h = hs.lastOrNull()
-        val next = h?.let { cur -> st.floods.filter { (it.height ?: 0.0) > cur.v }.minByOrNull { it.height!! } }
-        return CrueSnapshot(st, h, qs.lastOrNull(), Trends.compute(hs, false), hs, level, next)
+        val next = h?.let { cur -> s.floods.filter { (it.height ?: 0.0) > cur.v }.minByOrNull { it.height!! } }
+        return CrueSnapshot(s, h, qs.lastOrNull(), Trends.compute(hs, false), hs, level, next)
     }
 
-    private suspend fun hydroSeries(code: String, g: String, now: Long) =
-        getApplication<Application>().app.repository.series(code, g, now - 48 * 3600)
+    private suspend fun hydroSeries(code: String, g: String, now: Long) = app.repository.series(code, g, now - 48 * 3600)
 
-    private suspend fun load(stations: List<VcStation>, network: Boolean) {
-        _state.update { it.copy(refreshing = network) }
-        val vigi = if (network) repo.vigilance() else null
-        val gate = Semaphore(4)
-        val items = kotlinx.coroutines.coroutineScope {
-            stations.map { s ->
-                async { gate.withPermit { runCatching { snapshot(s, network, vigi?.second?.get(s.tronconCode)?.second ?: 1) }.getOrElse { CrueSnapshot(s, null, null, null, emptyList(), 1, null) } } }
-            }.awaitAll()
+    private suspend fun load(stations: List<VcStation>) {
+        val vigi = repo.cachedVigilance()
+        val items = stations.map { s ->
+            runCatching { snapshot(s, vigi?.second?.get(s.tronconCode)?.second ?: 1) }.getOrElse { CrueSnapshot(s, null, null, null, emptyList(), 1, null) }
         }
-        val noData = network && items.isNotEmpty() && items.all { it.h == null && it.q == null }
         _state.update {
-            it.copy(
-                items = items,
-                vigilance = vigi?.second ?: it.vigilance,
-                vigilanceUpdated = vigi?.first ?: it.vigilanceUpdated,
-                refreshing = false,
-                lastRefresh = if (network) System.currentTimeMillis() else it.lastRefresh,
-                error = when {
-                    network && vigi == null -> "Vigilance indisponible pour le moment (connexion ?)."
-                    noData -> "Mesures indisponibles (connexion ?)."
-                    else -> null
-                },
-            )
+            it.copy(items = items, vigilance = vigi?.second ?: it.vigilance, vigilanceUpdated = vigi?.first ?: it.vigilanceUpdated)
         }
     }
 

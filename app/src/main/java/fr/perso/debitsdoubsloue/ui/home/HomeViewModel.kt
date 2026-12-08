@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import fr.perso.debitsdoubsloue.data.LiveRefresh
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -57,6 +59,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         // Les pastilles apparaissent dès que les statistiques sont calculées en arrière-plan.
         viewModelScope.launch { repo.observeStatStamps().distinctUntilChanged().collect { reloadFromCache() } }
+        // mise à jour faite ailleurs (préchargement au lancement, tableau de bord…) : on recharge le cache
+        viewModelScope.launch {
+            app.live.updated.map { it[LiveRefresh.Domain.RIVERS] }.distinctUntilChanged().collect { t ->
+                if (t != null) { reloadFromCache(); _state.update { it.copy(lastRefresh = t) } }
+            }
+        }
         viewModelScope.launch { runCatching { app.updates.checkIfDue() } }
     }
 
@@ -66,34 +74,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(items = items) }
     }
 
-    /** Rafraîchit si la dernière mise à jour date de plus de [minIntervalMs]. */
+    /**
+     * Mise à jour réseau (groupée, partagée avec le préchargement) si la dernière date de plus de [minIntervalMs].
+     * L'écran affiche le cache pendant ce temps : jamais d'attente sur une liste vide.
+     */
     fun refresh(minIntervalMs: Long = 0) {
-        val s = _state.value
-        if (s.refreshing) return
-        if (s.lastRefresh != null && System.currentTimeMillis() - s.lastRefresh < minIntervalMs) return
-        viewModelScope.launch { refreshList(repo.stations(), full = true) }
+        if (_state.value.refreshing) return
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = !app.live.isFresh(LiveRefresh.Domain.RIVERS, minIntervalMs), error = null) }
+            val ok = app.live.refresh(LiveRefresh.Domain.RIVERS, minIntervalMs)
+            reloadFromCache()
+            _state.update {
+                it.copy(refreshing = false, error = if (ok) null else "Pas de connexion à Hub'Eau : affichage des dernières valeurs en mémoire.")
+            }
+        }
     }
 
-    private suspend fun refreshList(list: List<StationDef>, full: Boolean = false) {
+    private suspend fun refreshList(list: List<StationDef>) {
         if (list.isEmpty()) return
-        _state.update { it.copy(refreshing = true, error = null) }
-        val sem = Semaphore(4)
-        val results = coroutineScope {
-            list.map { st -> async { sem.withPermit { runCatching { repo.refreshStation(st) }.isSuccess } } }.awaitAll()
-        }
+        runCatching { repo.refreshStations(list) }
         reloadFromCache()
-        val failed = results.count { !it }
-        _state.update {
-            it.copy(
-                refreshing = false,
-                lastRefresh = if (full && failed < results.size) System.currentTimeMillis() else it.lastRefresh,
-                error = when {
-                    failed == results.size -> "Pas de connexion à Hub'Eau : affichage des dernières valeurs en mémoire."
-                    failed > 0 -> "$failed station(s) n'ont pas pu être mises à jour."
-                    else -> null
-                },
-            )
-        }
     }
 
     fun setCompact(value: Boolean) = viewModelScope.launch { app.prefs.setCompact(value) }

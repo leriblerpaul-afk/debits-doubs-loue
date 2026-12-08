@@ -19,7 +19,8 @@ import androidx.navigation.compose.rememberNavController
 import fr.perso.debitsdoubsloue.data.Settings
 import fr.perso.debitsdoubsloue.data.ThemeMode
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Umbrella
@@ -54,29 +55,10 @@ import fr.perso.debitsdoubsloue.ui.station.StationScreen
 import fr.perso.debitsdoubsloue.ui.theme.DebitsTheme
 
 class MainActivity : ComponentActivity() {
-    /** Fichiers reçus par partage (ACTION_SEND / SEND_MULTIPLE). */
-    private val sharedUris = kotlinx.coroutines.flow.MutableStateFlow<List<android.net.Uri>>(emptyList())
-
-    private fun readShare(i: android.content.Intent?) {
-        i ?: return
-        val uris = when (i.action) {
-            android.content.Intent.ACTION_SEND -> listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
-            android.content.Intent.ACTION_SEND_MULTIPLE -> androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java) ?: emptyList()
-            else -> emptyList()
-        }
-        if (uris.isNotEmpty()) sharedUris.value = uris
-    }
-
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        readShare(intent)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) readShare(intent)
         setContent {
             val settings by app.prefs.settings.collectAsStateWithLifecycle(initialValue = Settings())
             val dark = when (settings.theme) {
@@ -89,60 +71,24 @@ class MainActivity : ComponentActivity() {
                 val entry by nav.currentBackStackEntryAsState()
                 val route = entry?.destination?.route
                 val memory = remember { fr.perso.debitsdoubsloue.ui.publicdata.NavMemory(this@MainActivity) }
-                val rubriques = fr.perso.debitsdoubsloue.ui.publicdata.RUBRIQUES.map { it.first }
-                fun goTab(r: String) = nav.navigate(r) {
-                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-                /** Rubrique de « Données publiques » : toujours au-dessus du tableau de bord (le retour y ramène). */
+                /** Rubrique : toujours au-dessus du tableau de bord (le retour y ramène). */
                 fun openRubrique(r: String) = nav.navigate(r) { popUpTo("public"); launchSingleTop = true }
-                // lus une seule fois, avant que le premier écran ne mette la mémoire à jour
-                val startTab = remember { memory.lastTab }
+                // lue une seule fois, avant que le premier écran ne mette la mémoire à jour
                 val startRubrique = remember { memory.lastRubrique }
                 LaunchedEffect(route) { memory.onRoute(route) }
-                // ouverture depuis une notification d'alerte, sinon retour au dernier onglet / à la dernière rubrique
+                // ouverture depuis une notification d'alerte, sinon retour à la dernière rubrique ouverte
                 val target = remember { intent?.getStringExtra(Notifier.EXTRA_ROUTE) }
-                // « Partager → Débits Doubs-Loue » depuis une autre appli : écran des documents, formulaire d'ajout
-                val shared by sharedUris.collectAsStateWithLifecycle()
-                LaunchedEffect(shared) {
-                    if (shared.isNotEmpty()) {
-                        app.digues.incoming.value = shared
-                        sharedUris.value = emptyList()
-                        nav.navigate("digues_docs") { launchSingleTop = true }
-                    }
-                }
                 LaunchedEffect(Unit) {
                     if (target != null) {
                         runCatching { openRubrique("crues") }
                         if (target != "crues") nav.navigate(target) { launchSingleTop = true }
-                    } else if (startTab == "digues") goTabSafe(nav, "digues")
-                    else startRubrique?.let { r -> runCatching { openRubrique(r) } }
+                    } else startRubrique?.let { r -> runCatching { openRubrique(r) } }
                 }
-                val publicSelected = route == "public" || route in rubriques
-                val showBar = publicSelected || route == "digues"
-                Scaffold(
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        if (showBar) {
-                            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                                NavigationBarItem(
-                                    selected = publicSelected,
-                                    onClick = { if (route in rubriques) nav.popBackStack("public", false) else goTab("public") },
-                                    icon = { Icon(Icons.Outlined.Water, null) }, label = { Text("Données publiques") },
-                                )
-                                NavigationBarItem(
-                                    selected = route == "digues", onClick = { goTab("digues") },
-                                    icon = { Icon(Icons.Outlined.Fence, null) }, label = { Text("Digues") },
-                                )
-                            }
-                        }
-                    },
-                ) { inner ->
+                Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { _ ->
                     NavHost(
                         navController = nav,
                         startDestination = "public",
-                        modifier = Modifier.padding(bottom = inner.calculateBottomPadding()),
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                         enterTransition = { slideInHorizontally { it / 4 } + fadeIn() },
                         exitTransition = { fadeOut() },
                         popEnterTransition = { fadeIn() },
@@ -187,26 +133,6 @@ class MainActivity : ComponentActivity() {
                         composable("add") { AddStationScreen(onBack = { nav.popBackStack() }) }
                         composable("piezo_manage") { PiezoManageScreen(onBack = { nav.popBackStack() }, onAdd = { nav.navigate("piezo_add") }) }
                         composable("piezo_add") { PiezoAddScreen(onBack = { nav.popBackStack() }) }
-                        composable("digues") {
-                            fr.perso.debitsdoubsloue.ui.digues.DiguesScreen(
-                                onSettings = { nav.navigate("digues_settings") },
-                                onImport = { nav.navigate("digues_import") },
-                                onDocuments = { t, u -> nav.navigate(if (t != null && u != null) "digues_docs/$t/$u" else "digues_docs") },
-                            )
-                        }
-                        composable("digues_docs") {
-                            fr.perso.debitsdoubsloue.ui.digues.DocumentsScreen(onBack = { nav.popBackStack() }, onOpen = { d -> nav.navigate("digues_doc/${d.uuid}") })
-                        }
-                        composable("digues_docs/{table}/{uuid}") {
-                            fr.perso.debitsdoubsloue.ui.digues.DocumentsScreen(onBack = { nav.popBackStack() }, onOpen = { d -> nav.navigate("digues_doc/${d.uuid}") })
-                        }
-                        composable("digues_doc/{uuid}") { e ->
-                            fr.perso.debitsdoubsloue.ui.digues.DocumentViewerScreen(e.arguments?.getString("uuid") ?: "", onBack = { nav.popBackStack() })
-                        }
-                        composable("digues_settings") {
-                            fr.perso.debitsdoubsloue.ui.digues.DiguesSettingsScreen(onBack = { nav.popBackStack() }, onImport = { nav.navigate("digues_import") })
-                        }
-                        composable("digues_import") { fr.perso.debitsdoubsloue.ui.digues.DiguesImportScreen(onBack = { nav.popBackStack() }) }
                         composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
                     }
                 }
@@ -215,6 +141,3 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun goTabSafe(nav: androidx.navigation.NavHostController, r: String) = runCatching {
-    nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true }
-}

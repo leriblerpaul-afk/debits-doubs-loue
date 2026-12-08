@@ -17,6 +17,8 @@ data class Page<T>(
 data class TrDto(
     @SerialName("date_obs") val date: String,
     @SerialName("resultat_obs") val value: Double? = null,
+    /** Présent seulement dans les requêtes groupées (plusieurs stations à la fois). */
+    @SerialName("code_station") val codeStation: String? = null,
 )
 
 @Serializable
@@ -59,6 +61,16 @@ interface HubEauApi {
 
     @GET
     suspend fun observationsTrNext(@Url url: String): Page<TrDto>
+
+    /** Plusieurs stations en une requête (codes séparés par des virgules) : bien plus rapide que station par station. */
+    @GET("observations_tr")
+    suspend fun observationsTrMany(
+        @Query("code_entite") codes: String,
+        @Query("grandeur_hydro") grandeur: String,
+        @Query("date_debut_obs") from: String,
+        @Query("size") size: Int = 20000,
+        @Query("fields") fields: String = "code_station,date_obs,resultat_obs",
+    ): Page<TrDto>
 
     @GET("obs_elab")
     suspend fun obsElab(

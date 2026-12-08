@@ -11,11 +11,16 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
 
 ## Fonctionnalités
 
-- **Navigation (v2.3)** : deux onglets en bas, **Données publiques** et **Digues**. Données publiques s'ouvre sur un
-  **tableau de bord** à 4 tuiles (rivières en hausse / en baisse et station la plus haute par rapport au module,
+- **Navigation** : l'appli s'ouvre sur un **tableau de bord** à 4 tuiles (rivières en hausse / en baisse et station la plus haute par rapport au module,
   tendance des nappes, vigilance crues la plus élevée sur nos tronçons, pluie tombée et prévue en 24 h sur le bassin).
   Une tuile ouvre la rubrique ; les onglets en haut (Rivières · Nappes · Crues · Pluie) permettent de passer de
-  l'une à l'autre ; le retour ramène au tableau de bord. L'appli se souvient du dernier onglet et de la dernière rubrique.
+  l'une à l'autre ; le retour ramène au tableau de bord. L'appli se souvient de la dernière rubrique.
+- **Rapidité (v3.0)** : toutes les rubriques sont préchargées en arrière-plan dès l'ouverture, avec des requêtes
+  groupées (2 requêtes Hub'Eau pour toutes les stations au lieu de 2 par station, idem pour les nappes et VigiCrues).
+  Chaque écran affiche immédiatement les dernières valeurs connues puis se met à jour tout seul ; le radar s'affiche
+  avant les prévisions. Le temps des dernières mises à jour est indiqué en bas du tableau de bord.
+- **Volet Digues** : retiré de cette appli en v3.0 (consacrée aux données publiques). Tout le travail est conservé dans
+  la branche `digues` du dépôt (état v2.4.0), pour une appli dédiée.
 
 - **Accueil** : vos stations par cours d'eau (amont → aval), débit et hauteur actuels, tendance,
   heure de la dernière mesure, mini-graphique 48 h, pastille d'état (sous QMNA5, basses eaux, normal,
@@ -51,35 +56,6 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   **Alertes** : seuils personnels (hauteur ou débit) avec notification au dépassement, au retour sous le seuil
   et dès que VigiCrues *prévoit* de l'atteindre ; notification des changements de vigilance (réglable). Contrôle
   par le téléphone toutes les 15 min (pas de serveur) ; la vigilance est relayée par `radar.yml` (`vigicrues.json`).
-- **Digues & Terrain** (onglet « Digues », v2.0 : socle) : base GeoPackage 1.3 en Lambert-93 (lisible par QGIS),
-  modèle aligné sur SIRS Digues V2 (systèmes d'endiguement → digues → tronçons → bornes, repérage PR/borne,
-  désordres à observations multiples, rien n'est effacé ; voir `docs/correspondance_SIRS.md`), 100 listes de
-  référence SIRS embarquées et modifiables (CSV). Import GeoPackage / shapefile (Lambert-93, CC42-50, WGS84),
-  carte avec index spatial (R-tree) et seuils de zoom, fiche au toucher, recherche, fond IGN plan/photo
-  **hors ligne** (MBTiles), sauvegarde quotidienne (7 jours), export `.gpkg`. Jeu de test **fictif**
-  (rivière inventée) et mesures de performance intégrées. Les vraies données restent sur le téléphone :
-  **jamais dans ce dépôt** (garde-fou `tools/check_no_data.sh`, CI et hook pre-commit).
-- **Digues : saisie sur le terrain** (v2.1) : boutons **📷 Photo** (appareil photo intégré) et **📍 Point**
-  (ma position GPS, croix au centre de la carte, appui long, ou objet linéaire début → fin). Aimantation sur le
-  tronçon le plus proche (PR, borne de référence amont/aval + distance, côté Rivière/Terre proposé). Formulaire
-  rapide au toucher : catégorie SIRS, type filtré (récents et fréquents en tête, recherche par mot), position,
-  côté, **urgence 0-1-2-3** (codes SIRS `RefUrgence`), origine, description (clavier ou dictée), photos.
-  Fiche désordre : frise des observations avec photos, **nouvelle observation**, modifier, déplacer, statut
-  (clore = date de fin), historique, suppression logique. Doublon probable (même type à moins de 15 m),
-  liste « À compléter », filtres « clos » et « à vérifier », « Annuler » pendant 5 s. Import des désordres
-  (fichiers du Syndicat, codes SIRS vérifiés). Fonctionne hors réseau.
-- **Digues v2.2** : **singularités** (réseaux, vannes et clapets, buses, poteaux, échelles limnimétriques… classes et
-  types SIRS, libellé proposé « Clapet Petit-Noir n°3 », photos) et **bornes** (PR calculé, borne fictive ; les bornes
-  de référence des objets du tronçon sont recalculées). Import des singularités. **Ré-import par uuid** d'un fichier
-  corrigé dans QGIS, avec aperçu « modifiés / nouveaux / supprimés ». **Export ZIP** (GeoPackage + photos, libellés
-  lisibles à côté des codes SIRS, vue `desordre_derniere_observation`). Attributs des systèmes, digues et tronçons
-  modifiables ; photos : légende, côté, orientation, retrait.
-- **Documents par ouvrage (v2.4)** : conventions, VPF, VTA, rapports post-crue, études de dangers, arrêtés, plans…
-  Bouton « Documents » dans la fiche de chaque système, digue, tronçon, désordre ou singularité (les documents d'une
-  digue apparaissent en grisé dans ses tronçons), recherche globale (titre, type, date, mots-clés). Ajout par fichier,
-  **numérisation** d'un document papier (scanner de Google, PDF) ou **Partager → Débits Doubs-Loue**. Lecteur PDF
-  intégré (page par page, zoom, aller à la page), visionneuse d'images, autres formats dans l'appli adaptée.
-  La base ne garde que les métadonnées ; cache local limité (1 Go par défaut), documents épinglables.
 - **Gestion des stations** (icône ✎ sur l'accueil) : recherche dans le référentiel Hub'Eau par nom, commune
   ou n° de département, ajout (débit/hauteur détectés automatiquement, mêmes écrans que les stations d'origine),
   renommage, choix du groupe, glisser-déposer, suppression.
@@ -89,21 +65,6 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
 - **En arrière-plan** : archivage des mesures (au-delà des 30 jours de Hub'Eau) et recalcul mensuel
   des statistiques.
 
-## Module Digues : mesures de performance (jeu de test fictif)
-
-Jeu fictif : 50 km de digues, 572 bornes, 2 000 désordres, ~3 000 observations, 5 000 photos, 30 000 parcelles
-(fichier GeoPackage de 15,7 Mo). Mesures sur la machine d'intégration continue (indicatif, ce n'est pas un téléphone) :
-
-| Mesure | CI (JVM) | Objectif |
-|---|---|---|
-| Index spatiaux (37 598 objets) | 94 ms | — |
-| Vue d'ensemble z12, à froid (≈ 2 000 objets) | 45 ms | < 1 s |
-| Vue d'ensemble, en cache | 1,5 ms | < 16 ms (60 i/s) |
-| Vue rapprochée z15,5 avec parcelles, à froid (≈ 1 100 objets) | 18 ms | < 1 s |
-| Vue rapprochée, en cache | 0,6 ms | < 16 ms |
-| Enregistrement d'un désordre | 0,3 ms | < 200 ms |
-
-**Sur téléphone** : Digues → ⚙ → « Jeu de test fictif » → « Mesurer » (résultats à reporter ici).
 
 ## 1. Installer l'appli sur le téléphone
 

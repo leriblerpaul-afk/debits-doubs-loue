@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import fr.perso.debitsdoubsloue.data.LiveRefresh
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -39,6 +41,11 @@ class NappesViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            app.live.updated.map { it[LiveRefresh.Domain.NAPPES] }.distinctUntilChanged().collect { t ->
+                if (t != null) { reload(); _state.update { it.copy(lastRefresh = t) } }
+            }
+        }
+        viewModelScope.launch {
             repo.observePiezos().distinctUntilChanged().collect { list ->
                 val before = _state.value.piezos?.map { it.bssId }?.toSet()
                 _state.update { it.copy(piezos = list) }
@@ -60,32 +67,20 @@ class NappesViewModel(application: Application) : AndroidViewModel(application) 
         Net.isUnmetered(getApplication()) || !app.prefs.current().wifiOnly
 
     fun refresh(minIntervalMs: Long = 0) {
-        val s = _state.value
-        if (s.refreshing) return
-        if (s.lastRefresh != null && System.currentTimeMillis() - s.lastRefresh < minIntervalMs) return
-        viewModelScope.launch { refreshList(repo.piezos(), full = true) }
+        if (_state.value.refreshing) return
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = !app.live.isFresh(LiveRefresh.Domain.NAPPES, minIntervalMs), error = null) }
+            val ok = app.live.refresh(LiveRefresh.Domain.NAPPES, minIntervalMs)
+            reload()
+            _state.update {
+                it.copy(refreshing = false, error = if (ok) null else "Pas de connexion à Hub'Eau : affichage des dernières valeurs en mémoire.")
+            }
+        }
     }
 
-    private suspend fun refreshList(list: List<PiezoDef>, full: Boolean) {
+    private suspend fun refreshList(list: List<PiezoDef>, @Suppress("UNUSED_PARAMETER") full: Boolean) {
         if (list.isEmpty()) return
-        _state.update { it.copy(refreshing = true, error = null) }
-        val allow = allowFull()
-        val sem = Semaphore(3)
-        val ok = coroutineScope {
-            list.map { p -> async { sem.withPermit { runCatching { repo.refresh(p, allow) }.isSuccess } } }.awaitAll()
-        }
+        runCatching { repo.refreshMany(list, allowFull()) }
         reload()
-        val failed = ok.count { !it }
-        _state.update {
-            it.copy(
-                refreshing = false,
-                lastRefresh = if (full && failed < ok.size) System.currentTimeMillis() else it.lastRefresh,
-                error = when {
-                    failed == ok.size -> "Pas de connexion à Hub'Eau : affichage des dernières valeurs en mémoire."
-                    failed > 0 -> "$failed piézomètre(s) n'ont pas pu être mis à jour."
-                    else -> null
-                },
-            )
-        }
     }
 }

@@ -64,6 +64,7 @@ class VigicruesRepository(
     /** Complète les crues historiques (une fois) depuis VigiCrues. */
     suspend fun ensureInfo(s: VcStation): VcStation {
         if (s.floods.isNotEmpty()) return s
+        infoChecked += s.code
         val info = VigicruesApi.station(s.code) ?: return s
         val e = withContext(Dispatchers.IO) { dao.station(s.code) } ?: return s
         val upd = e.copy(
@@ -120,6 +121,13 @@ class VigicruesRepository(
         forecastCache[key] = System.currentTimeMillis() to f
         return f
     }
+
+    /** Dernière vigilance connue (sans appel réseau). */
+    fun cachedVigilance(): Pair<Instant?, Map<String, Pair<String, Int>>>? = vigiCache?.second
+
+    /** Stations dont on a déjà demandé la fiche VigiCrues pendant cette session (évite de redemander à chaque ouverture). */
+    private val infoChecked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun needsInfo(s: VcStation) = s.floods.isEmpty() && s.code !in infoChecked
 
     suspend fun vigilance(maxAgeMs: Long = 5 * 60_000L): Pair<Instant?, Map<String, Pair<String, Int>>>? {
         vigiCache?.takeIf { System.currentTimeMillis() - it.first < maxAgeMs }?.let { return it.second }

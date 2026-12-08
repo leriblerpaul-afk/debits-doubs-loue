@@ -20,6 +20,8 @@ import fr.perso.debitsdoubsloue.stats.HeightStats
 import fr.perso.debitsdoubsloue.stats.HydroStats
 import fr.perso.debitsdoubsloue.stats.RefValues
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -67,6 +69,56 @@ class HydroRepository(
             if (points.isNotEmpty()) dao.insertObs(points)
             dao.putSync(SyncEntity(key, System.currentTimeMillis(), minOf(covered ?: fetchFrom, fetchFrom)))
         }
+    }
+
+    /**
+     * Mesures temps réel manquantes de plusieurs stations en UNE requête Hub'Eau par grandeur
+     * (chaque requête coûte 1 à 3 s côté serveur, quelle que soit sa taille).
+     */
+    suspend fun refreshRealtimeMany(codes: Collection<String>, grandeur: String, fromEpoch: Long) = withContext(Dispatchers.IO) {
+        if (codes.isEmpty()) return@withContext
+        val now = Instant.now().epochSecond
+        val from = maxOf(fromEpoch, now - 30 * 86400L + 3600)
+        // début utile par station : depuis la dernière mesure connue (moins 3 h), sinon toute la fenêtre
+        val starts = codes.distinct().associateWith { code ->
+            val key = "tr:$code:$grandeur"
+            val covered = dao.sync(key)?.coveredFrom
+            val latest = dao.latestObs(code, grandeur)?.t
+            if (covered == null || latest == null || covered > from + 900) from else maxOf(from, latest - 3 * 3600)
+        }
+        starts.entries.chunked(25).forEach { chunk ->
+            val fetchFrom = chunk.minOf { it.value }
+            val fromIso = Instant.ofEpochSecond(fetchFrom).truncatedTo(ChronoUnit.SECONDS).toString()
+            val out = ArrayList<ObsEntity>()
+            var page = api.observationsTrMany(chunk.joinToString(",") { it.key }, grandeur, fromIso)
+            var guard = 0
+            while (true) {
+                for (d in page.data) {
+                    val code = d.codeStation ?: continue
+                    val v = d.value ?: continue
+                    val t = runCatching { Instant.parse(d.date).epochSecond }.getOrNull() ?: continue
+                    out += ObsEntity(code, grandeur, t, v / 1000.0)
+                }
+                val next = page.next ?: break
+                if (page.data.isEmpty() || ++guard > 30) break
+                page = api.observationsTrNext(next)
+            }
+            if (out.isNotEmpty()) out.chunked(5000).forEach { dao.insertObs(it) }
+            val stamp = System.currentTimeMillis()
+            chunk.forEach { (code, start) ->
+                val key = "tr:$code:$grandeur"
+                val covered = dao.sync(key)?.coveredFrom
+                dao.putSync(SyncEntity(key, stamp, minOf(covered ?: start, start)))
+            }
+        }
+    }
+
+    /** Rafraîchit plusieurs stations : 2 requêtes groupées (Q et H) au lieu de 2 par station. */
+    suspend fun refreshStations(list: List<StationDef>, hours: Long = 48) = coroutineScope {
+        val from = Instant.now().epochSecond - hours * 3600
+        val q = async { refreshRealtimeMany(list.filter { it.hasDischarge }.map { it.codeStation }, "Q", from) }
+        val h = async { refreshRealtimeMany(list.map { it.codeStation }, "H", from) }
+        q.await(); h.await()
     }
 
     /** Rafraîchit H (et Q si la station en mesure) sur [hours] heures. */

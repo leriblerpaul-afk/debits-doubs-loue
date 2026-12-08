@@ -66,6 +66,24 @@ fun DashboardScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, vm: Dashbo
         DashTile("Nappes", Icons.Outlined.Layers, Charte.Vert, s.nappes) { onOpen("nappes") }
         DashTile("Crues", Icons.Outlined.Warning, s.crues?.let { VigiColors.of(it.level) } ?: Charte.Marine, s.crues, vigi = true) { onOpen("crues") }
         DashTile("Pluie", Icons.Outlined.Umbrella, Charte.Marine, s.pluie) { onOpen("pluie") }
+        // temps des dernières mises à jour réseau (toutes les rubriques sont préchargées au lancement)
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as fr.perso.debitsdoubsloue.DebitsApp
+        val updated by app.live.updated.collectAsStateWithLifecycle()
+        val busy by app.live.busy.collectAsStateWithLifecycle()
+        val names = mapOf("RIVERS" to "rivières", "NAPPES" to "nappes", "CRUES" to "crues", "RADAR" to "radar")
+        val parts = fr.perso.debitsdoubsloue.data.LiveRefresh.Domain.entries.mapNotNull { d ->
+            val n = names.getValue(d.name)
+            when {
+                d in busy -> "$n…"
+                updated[d] != null -> app.live.durations[d]?.let { "$n ${"%.1f".format(it / 1000.0).replace('.', ',')} s" }
+                else -> null
+            }
+        }
+        if (parts.isNotEmpty()) Text(
+            "Mise à jour : " + parts.joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+        )
     }
 }
 

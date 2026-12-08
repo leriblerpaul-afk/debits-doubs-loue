@@ -147,6 +147,46 @@ class PiezoRepository(
         }
     }
 
+    /**
+     * Mise à jour rapide de plusieurs piézomètres : 2 requêtes groupées (journalier + temps réel) au lieu de 2 par
+     * piézomètre. Ceux dont l'historique complet n'est pas encore téléchargé passent par [refresh] (une fois).
+     */
+    suspend fun refreshMany(defs: List<PiezoDef>, allowFull: Boolean) = withContext(Dispatchers.IO) {
+        val (ready, first) = defs.partition { syncDao.sync("pz:full:${it.bssId}") != null || !allowFull }
+        first.forEach { runCatching { refresh(it, allowFull) } }
+        if (ready.isEmpty()) return@withContext
+        val ids = ready.map { it.bssId }
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val from = ids.minOf { id -> dao.lastDay(id)?.day?.let { LocalDate.ofEpochDay(it - 30) } ?: today.minusDays(400) }
+        val out = ArrayList<PiezoDayEntity>()
+        var page = api.chroniques(ids.joinToString(","), from.toString(), fields = "bss_id,date_mesure,niveau_nappe_eau,profondeur_nappe")
+        var guard = 0
+        while (true) {
+            page.data.forEach { d ->
+                val id = d.bssId ?: return@forEach
+                val v = d.niveau ?: return@forEach
+                val day = runCatching { LocalDate.parse(d.date.take(10)).toEpochDay() }.getOrNull() ?: return@forEach
+                out += PiezoDayEntity(id, day, v, d.profondeur)
+            }
+            val next = page.next ?: break
+            if (page.data.isEmpty() || ++guard > 50) break
+            page = api.chroniquesNext(next)
+        }
+        if (out.isNotEmpty()) out.distinctBy { it.bssId to it.day }.chunked(5000).forEach { dao.putDays(it) }
+        ids.forEach { statsCache.remove(it) }
+        runCatching {
+            val trFrom = ids.minOf { id -> maxOf(dao.lastTr(id)?.t?.minus(6 * 3600) ?: 0, Instant.now().epochSecond - 4 * 86400) }
+            val trDate = Instant.ofEpochSecond(trFrom).atZone(ZoneOffset.UTC).toLocalDate().toString()
+            val tr = api.chroniquesTr(ids.joinToString(","), trDate, size = 20000, fields = "bss_id,date_mesure,niveau_eau_ngf,profondeur_nappe").data.mapNotNull { d ->
+                val id = d.bssId ?: return@mapNotNull null
+                val v = d.niveau ?: return@mapNotNull null
+                val t = runCatching { Instant.parse(d.date).epochSecond }.getOrNull() ?: return@mapNotNull null
+                PiezoTrEntity(id, t, v, d.profondeur)
+            }
+            if (tr.isNotEmpty()) dao.putTr(tr)
+        }
+    }
+
     private suspend fun fetchChroniques(id: String, from: String?): List<PiezoDayEntity> {
         val out = ArrayList<ChroniqueDto>()
         var page = api.chroniques(id, from)

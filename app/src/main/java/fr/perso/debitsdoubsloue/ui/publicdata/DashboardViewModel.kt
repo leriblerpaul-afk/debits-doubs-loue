@@ -12,6 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -34,7 +37,16 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val state: StateFlow<DashboardState> = _state
 
     init {
+        // tuiles calculées tout de suite depuis le cache, puis préchargement de toutes les rubriques en arrière-plan
         refresh()
+        app.live.prefetchAll()
+        val live = app.live.updated
+        fun on(d: fr.perso.debitsdoubsloue.data.LiveRefresh.Domain, block: suspend () -> Unit) = viewModelScope.launch {
+            live.map { it[d] }.distinctUntilChanged().drop(1).collect { block() }
+        }
+        on(fr.perso.debitsdoubsloue.data.LiveRefresh.Domain.RIVERS) { _state.update { it.copy(rivers = runCatching { rivers() }.getOrElse { t -> it.rivers }) } }
+        on(fr.perso.debitsdoubsloue.data.LiveRefresh.Domain.NAPPES) { _state.update { it.copy(nappes = runCatching { nappes() }.getOrElse { t -> it.nappes }) } }
+        on(fr.perso.debitsdoubsloue.data.LiveRefresh.Domain.CRUES) { _state.update { it.copy(crues = runCatching { crues() }.getOrElse { t -> it.crues }) } }
         viewModelScope.launch { app.prefs.update.collect { u -> _state.update { it.copy(update = u) } } }
         viewModelScope.launch { runCatching { app.updates.checkIfDue() } }
     }
@@ -79,11 +91,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun crues(): Tile {
         val vc = app.vigicrues
-        val levels = vc.vigiStates().values.ifEmpty {
-            // pas encore d'état retenu : vigilance VigiCrues (en cache 5 min) pour nos tronçons
-            val ours = vc.stations().map { it.tronconCode }.toSet()
-            vc.vigilance()?.second?.filterKeys { it in ours }?.values?.map { it.second } ?: emptyList()
-        }
+        // vigilance la plus récente connue (préchargée), sinon dernier état retenu par les alertes
+        val ours = vc.stations().map { it.tronconCode }.toSet()
+        val levels = vc.cachedVigilance()?.second?.filterKeys { it in ours }?.values?.map { it.second }?.takeIf { it.isNotEmpty() }
+            ?: vc.vigiStates().values.toList()
         val max = Summaries.vigiMax(levels)
         val name = when (max) { 2 -> "Jaune"; 3 -> "Orange"; 4 -> "Rouge"; else -> "Vert" }
         return Tile("Vigilance $name", if (levels.isEmpty()) "État pas encore connu" else "Couleur la plus élevée sur nos ${levels.size} tronçons", max)

@@ -31,6 +31,7 @@ data class PiezoStationDto(
 @Serializable
 data class ChroniqueDto(
     @SerialName("date_mesure") val date: String,
+    @SerialName("bss_id") val bssId: String? = null,
     @SerialName("niveau_nappe_eau") val niveau: Double? = null,
     @SerialName("profondeur_nappe") val profondeur: Double? = null,
 )
@@ -38,6 +39,7 @@ data class ChroniqueDto(
 @Serializable
 data class ChroniqueTrDto(
     @SerialName("date_mesure") val date: String,
+    @SerialName("bss_id") val bssId: String? = null,
     @SerialName("niveau_eau_ngf") val niveau: Double? = null,
     @SerialName("profondeur_nappe") val profondeur: Double? = null,
 )
