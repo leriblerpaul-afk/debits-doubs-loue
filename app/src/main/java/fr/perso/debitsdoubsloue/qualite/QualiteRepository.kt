@@ -59,7 +59,17 @@ data class QStationList(val source: String, val genere_le: String, val annee_min
 /** Analyse physico-chimique : paramètre, date (AAAA-MM-JJ), valeur, « inférieur au seuil de quantification ». */
 @Serializable data class PcValue(val p: String, val d: String, val v: Double, val lt: Boolean = false)
 @Serializable data class BioValue(val i: String, val d: String, val v: Double)
-@Serializable data class FishOp(val op: String, val d: String, val ipr: Double? = null, val cls: Int? = null)
+@Serializable data class FishOp(val op: String, val d: String, val ipr: Double? = null, val cls: Int? = null, val proto: String? = null) {
+    /** Méthode de pêche en clair (deux pêches le même jour = deux protocoles différents). */
+    val methode: String? get() = proto?.let {
+        when {
+            it.contains("complète", true) -> "pêche complète"
+            it.contains("points", true) -> "pêche par points"
+            it.contains("berge", true) -> "pêche en berge"
+            else -> it.replaceFirstChar { c -> c.lowercase() }
+        }
+    }
+}
 @Serializable data class Taxon(val nom: String, val groupe: String? = null, val n: Double, val latin: String? = null)
 
 @Serializable data class PcData(val at: Long, val values: List<PcValue>)
@@ -104,7 +114,7 @@ class QualiteRepository(private val context: Context) {
 
     suspend fun cachedPc(code: String): PcData? = withContext(Dispatchers.IO) { readCache("pc_$code") }
     suspend fun cachedBio(code: String): BioData? = withContext(Dispatchers.IO) { readCache("bio_$code") }
-    suspend fun cachedFish(code: String): FishData? = withContext(Dispatchers.IO) { readCache("fish_$code") }
+    suspend fun cachedFish(code: String): FishData? = withContext(Dispatchers.IO) { readCache("fish2_$code") }
 
     private fun fresh(at: Long?) = at != null && System.currentTimeMillis() - at < MAX_AGE
 
@@ -167,11 +177,11 @@ class QualiteRepository(private val context: Context) {
     suspend fun fish(code: String, force: Boolean = false): FishData = lock("fish$code").withLock {
         cachedFish(code)?.takeIf { !force && fresh(it.at) }?.let { return it }
         val rows = pages("v1/etat_piscicole/indicateurs", mapOf("code_station" to code, "size" to "1000",
-            "fields" to "code_operation,date_operation,ipr_note,ipr_code_classe"))
+            "fields" to "code_operation,date_operation,ipr_note,ipr_code_classe,protocole_peche"))
         val ops = rows.mapNotNull { r ->
-            FishOp(r.str("code_operation") ?: return@mapNotNull null, r.str("date_operation")?.take(10) ?: return@mapNotNull null, r.num("ipr_note"), r.int("ipr_code_classe"))
+            FishOp(r.str("code_operation") ?: return@mapNotNull null, r.str("date_operation")?.take(10) ?: return@mapNotNull null, r.num("ipr_note"), r.int("ipr_code_classe"), r.str("protocole_peche"))
         }.distinctBy { it.op }.sortedBy { it.d }
-        FishData(System.currentTimeMillis(), ops).also { withContext(Dispatchers.IO) { writeCache("fish_$code", it) } }
+        FishData(System.currentTimeMillis(), ops).also { withContext(Dispatchers.IO) { writeCache("fish2_$code", it) } }
     }
 
     /** Poissons pêchés lors d'une opération : effectif par espèce (somme des lots). */
@@ -189,13 +199,14 @@ class QualiteRepository(private val context: Context) {
 
     /** Macroinvertébrés d'un prélèvement : taxon, groupe (ordre), nombre d'individus. */
     suspend fun invertebrates(code: String, date: String): TaxaData = lock("inv$code$date").withLock {
-        val name = "inv_${code}_$date"
+        val name = "inv2_${code}_$date"
         withContext(Dispatchers.IO) { readCache<TaxaData>(name) }?.let { return it }
         // le service attend des dates-heures complètes et une fenêtre autour du jour ; on garde ensuite le jour exact
         val day = LocalDate.parse(date)
         val rows = pages("v1/hydrobio/taxons", mapOf("code_station_hydrobio" to code, "code_support" to "13",
             "date_debut_prelevement" to "${day.minusDays(1)}T00:00:00Z", "date_fin_prelevement" to "${day.plusDays(1)}T00:00:00Z",
-            "size" to "5000", "fields" to "date_prelevement,libelle_appel_taxon,libelles_taxons_parents,resultat_taxon"))
+            // pas de « fields » : avec ce filtre, le service renvoie libelles_taxons_parents = null
+            "size" to "5000"))
             .filter { it.str("date_prelevement")?.startsWith(date) == true }
         val taxa = rows.mapNotNull { r ->
             val nom = r.str("libelle_appel_taxon") ?: return@mapNotNull null

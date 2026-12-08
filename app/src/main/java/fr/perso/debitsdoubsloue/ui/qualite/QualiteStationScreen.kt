@@ -426,7 +426,10 @@ private fun FishRow(op: FishOp, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(fmtDate(op.d), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f)) {
+            Text(fmtDate(op.d), style = MaterialTheme.typography.bodyMedium)
+            op.methode?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         Text(op.ipr?.let { "IPR %.1f".format(Locale.FRANCE, it) } ?: "IPR –", Modifier.padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         ClassChip(c, modifier = Modifier.width(96.dp))
     }
