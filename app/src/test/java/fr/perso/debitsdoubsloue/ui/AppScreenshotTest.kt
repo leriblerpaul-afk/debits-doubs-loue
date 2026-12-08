@@ -309,10 +309,11 @@ class AppScreenshotTest {
         rule.waitUntil(20_000) { rule.onAllNodesWithText(STATION_QUALITE, substring = true, ignoreCase = true).fetchSemanticsNodes().size >= 2 }
         shot("81_qualite_recherche")
         rule.onAllNodesWithText(STATION_QUALITE, substring = true, ignoreCase = true).onLast().performClick()
-        waitText("Voir la fiche", 10_000)
+        // la recherche est effacée et la carte centrée sur la station sélectionnée
+        waitText("Poissons 20", 10_000)
         Thread.sleep(2500); rule.waitForIdle()
         shot("82_qualite_station")
-        rule.onAllNodesWithContentDescription("Voir la fiche").onFirst().performClick()
+        rule.onAllNodesWithText("Physico-chimie 20", substring = true).onLast().performClick() // toucher la carte ouvre la fiche
         waitText("Synthèse par année", 120_000)
         Thread.sleep(1000); rule.waitForIdle()
         shot("83_qualite_physicochimie")

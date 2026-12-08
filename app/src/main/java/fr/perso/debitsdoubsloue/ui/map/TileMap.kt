@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -231,6 +232,7 @@ fun TileMap(
     }
     Box(
         modifier
+            .clipToBounds() // les tuiles débordent de l'écran : ne jamais dessiner par-dessus les onglets
             .background(Color(0xFFE9E7E2))
             .semantics { contentDescription = "Carte : $tick tuiles affichées" + (IgnTiles.lastError?.let { " ($it)" } ?: "") },
     ) {
