@@ -164,18 +164,20 @@ private fun PcTab(ui: QStationUi, vm: QualiteStationViewModel) {
 
 @Composable
 private fun AlterationTable(pc: Synthese.PcSummary) {
-    Column(Modifier.padding(horizontal = 12.dp).horizontalScroll(rememberScrollState())) {
+    // années récentes visibles d'emblée (défilement calé à droite)
+    val scroll = rememberScrollState(Int.MAX_VALUE)
+    Column(Modifier.padding(horizontal = 12.dp).horizontalScroll(scroll)) {
         Row {
-            Spacer(Modifier.width(150.dp))
-            pc.years.forEach { y -> Text("$y", Modifier.width(52.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(128.dp))
+            pc.years.forEach { y -> Text("$y", Modifier.width(44.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
         }
         pc.alterations.forEach { (a, byYear) ->
             Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(a, Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                Text(a, Modifier.width(128.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 pc.years.forEach { y ->
                     val c = byYear[y]
                     Box(
-                        Modifier.width(50.dp).height(28.dp).padding(horizontal = 1.dp)
+                        Modifier.width(44.dp).height(28.dp).padding(horizontal = 1.dp)
                             .background(c?.color() ?: MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(4.dp)),
                         contentAlignment = Alignment.Center,
                     ) { Text(c?.let { shortLabel[it] } ?: "–", color = c?.onColor() ?: MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
