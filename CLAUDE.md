@@ -108,7 +108,8 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   Liste des stations embarquée `assets/qualite_stations.json` générée par `tools/qualite/build_stations.py`
   (station_pc ≈ 60 s par département ; operation_pc limité à 20 000 lignes → découpage ; QUALITE_CACHE=dossier).
   `QualiteRepository` : cache fichier `files/qualite/*.json` 7 jours ; hydrobio/taxons exige des dates-heures
-  (…T00:00:00Z) et une fenêtre autour du jour ; poissons = somme des effectif_lot par code_lot (tous passages).
+  (…T00:00:00Z) et une fenêtre autour du jour ; poissons = somme des effectif_lot par code_lot (tous passages). hydrobio/taxons : ne pas passer `fields` (libelles_taxons_parents devient null).
+  Deux pêches le même jour = protocoles différents (protocole_peche affiché).
   UI `ui/qualite/` (carte TileMap + fiche à onglets). Codes Sandre des paramètres vérifiés via l'API.
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
