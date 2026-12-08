@@ -222,6 +222,15 @@ class AppScreenshotTest {
     }
 
     /** Défile jusqu'au texte dans le conteneur vertical qui le contient (il peut y avoir des rangées horizontales). */
+    /** Attend qu'un texte existe dans une liste paresseuse (il peut être hors écran, donc non composé). */
+    private fun waitScroll(text: String, ms: Long = 120_000) {
+        rule.waitUntil(ms) {
+            rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                runCatching { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text, substring = true)) }.isSuccess
+        }
+        scrollTo(text)
+    }
+
     private fun scrollTo(text: String) {
         val nodes = rule.onAllNodesWithText(text, substring = true)
         if (nodes.fetchSemanticsNodes().isNotEmpty()) nodes.onFirst().performScrollTo()
@@ -325,15 +334,15 @@ class AppScreenshotTest {
         shot("84_qualite_parametre")
         clickText("Invertébrés")
         waitText("Indices par prélèvement", 120_000)
-        rule.waitUntil(120_000) { rule.onAllNodesWithText("individus", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(1000); rule.waitForIdle()
         shot("85_qualite_invertebres")
-        scrollTo("individus")
+        waitScroll("individus")
         shot("86_qualite_invertebres_taxons")
         clickText("Poissons")
         waitText("Pêches électriques", 120_000)
-        rule.waitUntil(120_000) { rule.onAllNodesWithText("individus", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(1000); rule.waitForIdle()
         shot("87_qualite_poissons")
-        scrollTo("individus")
+        waitScroll("individus")
         shot("88_qualite_especes")
     }
 }

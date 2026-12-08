@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.perso.debitsdoubsloue.qualite.BioIndices
@@ -164,23 +166,31 @@ private fun PcTab(ui: QStationUi, vm: QualiteStationViewModel) {
 
 @Composable
 private fun AlterationTable(pc: Synthese.PcSummary) {
-    // années récentes visibles d'emblée (défilement calé à droite)
+    // libellés fixes à gauche ; seules les années défilent, calées sur les plus récentes
     val scroll = rememberScrollState(Int.MAX_VALUE)
-    Column(Modifier.padding(horizontal = 12.dp).horizontalScroll(scroll)) {
-        Row {
-            Spacer(Modifier.width(128.dp))
-            pc.years.forEach { y -> Text("$y", Modifier.width(44.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
+    Row(Modifier.padding(horizontal = 12.dp)) {
+        Column(Modifier.width(124.dp)) {
+            Spacer(Modifier.height(20.dp))
+            pc.alterations.forEach { (a, _) ->
+                Box(Modifier.height(32.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(a, style = MaterialTheme.typography.bodySmall, maxLines = 2, lineHeight = 14.sp)
+                }
+            }
         }
-        pc.alterations.forEach { (a, byYear) ->
-            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(a, Modifier.width(128.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                pc.years.forEach { y ->
-                    val c = byYear[y]
-                    Box(
-                        Modifier.width(44.dp).height(28.dp).padding(horizontal = 1.dp)
-                            .background(c?.color() ?: MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(4.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(c?.let { shortLabel[it] } ?: "–", color = c?.onColor() ?: MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+        Column(Modifier.horizontalScroll(scroll)) {
+            Row(Modifier.height(20.dp)) {
+                pc.years.forEach { y -> Text("$y", Modifier.width(44.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
+            }
+            pc.alterations.forEach { (_, byYear) ->
+                Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    pc.years.forEach { y ->
+                        val c = byYear[y]
+                        Box(
+                            Modifier.width(44.dp).height(28.dp).padding(horizontal = 1.dp)
+                                .background(c?.color() ?: MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(4.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(c?.let { shortLabel[it] } ?: "–", color = c?.onColor() ?: MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
         }
@@ -252,13 +262,40 @@ private fun ParamChart(r: Synthese.ParamRow, modifier: Modifier) {
     if (pts.size < 2) return
     val p = r.param
     val line = MaterialTheme.colorScheme.onSurface
+    val x0 = pts.minOf { it.first }; val x1 = pts.maxOf { it.first }
+    var yMin = pts.minOf { it.second }; var yMax = pts.maxOf { it.second }
+    p.seuils?.let { s -> if (!p.decroissant) yMax = maxOf(yMax, s[1]) else yMin = minOf(yMin, s[1]) }
+    if (p.seuilsMin != null) { yMin = minOf(yMin, 6.0); yMax = maxOf(yMax, 8.5) }
+    if (yMax - yMin < 1e-9) yMax = yMin + 1
+    val pad = (yMax - yMin) * 0.08; yMin = maxOf(0.0, yMin - pad); yMax += pad
+    val axis = MaterialTheme.typography.labelSmall
+    val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier) {
+        Row(Modifier.weight(1f)) {
+            // graduations : haut et bas de l'échelle
+            Column(Modifier.fillMaxHeight().padding(end = 4.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
+                Text(fmtNum(yMax), style = axis, color = axisColor)
+                Text(fmtNum((yMin + yMax) / 2), style = axis, color = axisColor)
+                Text(fmtNum(yMin), style = axis, color = axisColor)
+            }
+            ChartCanvas(pts, p, line, x0, x1, yMin, yMax, Modifier.weight(1f).fillMaxHeight())
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            Text(LocalDate.ofEpochDay(x0.toLong()).year.toString(), style = axis, color = axisColor)
+            Spacer(Modifier.weight(1f))
+            Text(p.unite, style = axis, color = axisColor)
+            Spacer(Modifier.weight(1f))
+            Text(LocalDate.ofEpochDay(x1.toLong()).year.toString(), style = axis, color = axisColor)
+        }
+    }
+}
+
+@Composable
+private fun ChartCanvas(
+    pts: List<Pair<Double, Double>>, p: fr.perso.debitsdoubsloue.qualite.Param, line: Color,
+    x0: Double, x1: Double, yMin: Double, yMax: Double, modifier: Modifier,
+) {
     Canvas(modifier) {
-        val x0 = pts.minOf { it.first }; val x1 = pts.maxOf { it.first }
-        var yMin = pts.minOf { it.second }; var yMax = pts.maxOf { it.second }
-        p.seuils?.let { s -> if (!p.decroissant) yMax = maxOf(yMax, s[1]) else yMin = minOf(yMin, s[1]) }
-        if (p.seuilsMin != null) { yMin = minOf(yMin, 6.0); yMax = maxOf(yMax, 8.5) }
-        if (yMax - yMin < 1e-9) yMax = yMin + 1
-        val pad = (yMax - yMin) * 0.08; yMin = maxOf(0.0, yMin - pad); yMax += pad
         fun x(v: Double) = ((v - x0) / (x1 - x0).coerceAtLeast(1.0) * size.width).toFloat()
         fun y(v: Double) = (size.height - (v - yMin) / (yMax - yMin) * size.height).toFloat()
         // bandes de classes
