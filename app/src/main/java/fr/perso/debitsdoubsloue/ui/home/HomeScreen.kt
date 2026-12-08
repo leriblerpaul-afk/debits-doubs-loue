@@ -110,7 +110,7 @@ fun HomeScreen(
                     if (state.compact) {
                         item(key = "c-${group.name}") { CompactGroup(items, now, onOpenStation) }
                     } else {
-                        items(items, key = { it.station.codeStation }) { StationCard(it, now, onOpenStation) }
+                        items(items, key = { it.station.codeStation }) { StationCard(it, now, state.refreshing, onOpenStation) }
                     }
                 }
             }
@@ -238,7 +238,7 @@ private fun isStale(s: Snapshot, now: Long): Boolean {
 }
 
 @Composable
-private fun StationCard(s: Snapshot, now: Long, onOpen: (String) -> Unit) {
+private fun StationCard(s: Snapshot, now: Long, loading: Boolean, onOpen: (String) -> Unit) {
     val st = s.station
     // Débit si disponible, sinon hauteur (station de hauteur, ou débit temporairement absent).
     val showQ = st.hasDischarge && s.q != null
@@ -260,6 +260,7 @@ private fun StationCard(s: Snapshot, now: Long, onOpen: (String) -> Unit) {
                     Text(st.shortName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         when {
+                            lastT == null && loading -> "Chargement…"
                             lastT == null -> "Aucune mesure en mémoire"
                             else -> "Mesure ${Time.relative(lastT, now)}"
                         },

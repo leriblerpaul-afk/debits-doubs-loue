@@ -54,9 +54,12 @@ class LiveRefresh(private val app: DebitsApp) {
         }
     }
 
+    /** Données partielles déjà enregistrées (les écrans peuvent les afficher avant la fin). */
+    private val partial: (Domain) -> (suspend () -> Unit) = { d -> { _updated.update { it + (d to System.currentTimeMillis()) } } }
+
     private suspend fun work(d: Domain) {
         when (d) {
-            Domain.RIVERS -> app.repository.refreshStations(app.repository.stations())
+            Domain.RIVERS -> app.repository.refreshStations(app.repository.stations(), onRecent = partial(d))
             Domain.NAPPES -> {
                 val allow = fr.perso.debitsdoubsloue.util.Net.isUnmetered(app) || !app.prefs.current().wifiOnly
                 app.piezoRepository.refreshMany(app.piezoRepository.piezos(), allow)
@@ -67,8 +70,8 @@ class LiveRefresh(private val app: DebitsApp) {
                 val from = java.time.Instant.now().epochSecond - 48 * 3600
                 kotlinx.coroutines.coroutineScope {
                     val v = launch { vc.vigilance(maxAgeMs = 60_000L) }
-                    val h = launch { app.repository.refreshRealtimeMany(codes, "H", from) }
-                    val q = launch { app.repository.refreshRealtimeMany(codes, "Q", from) }
+                    val h = launch { app.repository.refreshRealtimeMany(codes, "H", from, partial(d)) }
+                    val q = launch { app.repository.refreshRealtimeMany(codes, "Q", from, partial(d)) }
                     v.join(); h.join(); q.join()
                 }
             }

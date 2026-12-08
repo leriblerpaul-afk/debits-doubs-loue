@@ -21,6 +21,7 @@ import fr.perso.debitsdoubsloue.stats.HydroStats
 import fr.perso.debitsdoubsloue.stats.RefValues
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -72,52 +73,71 @@ class HydroRepository(
     }
 
     /**
-     * Mesures temps réel manquantes de plusieurs stations en UNE requête Hub'Eau par grandeur
-     * (chaque requête coûte 1 à 3 s côté serveur, quelle que soit sa taille).
+     * Mesures temps réel manquantes de plusieurs stations, par requêtes groupées (paquets de 5 stations lancés
+     * en parallèle : le serveur répond plus vite à plusieurs petites requêtes qu'à une grosse).
+     * Premier chargement en deux temps : les 6 dernières heures d'abord (valeur actuelle et tendance, ~1-2 s),
+     * [onRecent] est alors appelé pour afficher, puis le reste de la fenêtre (courbes 48 h).
      */
-    suspend fun refreshRealtimeMany(codes: Collection<String>, grandeur: String, fromEpoch: Long) = withContext(Dispatchers.IO) {
+    suspend fun refreshRealtimeMany(
+        codes: Collection<String>, grandeur: String, fromEpoch: Long, onRecent: (suspend () -> Unit)? = null,
+    ) = withContext(Dispatchers.IO) {
         if (codes.isEmpty()) return@withContext
         val now = Instant.now().epochSecond
         val from = maxOf(fromEpoch, now - 30 * 86400L + 3600)
+        val recent = maxOf(from, now - 6 * 3600)
         // début utile par station : depuis la dernière mesure connue (moins 3 h), sinon toute la fenêtre
         val starts = codes.distinct().associateWith { code ->
-            val key = "tr:$code:$grandeur"
-            val covered = dao.sync(key)?.coveredFrom
+            val covered = dao.sync("tr:$code:$grandeur")?.coveredFrom
             val latest = dao.latestObs(code, grandeur)?.t
             if (covered == null || latest == null || covered > from + 900) from else maxOf(from, latest - 3 * 3600)
         }
-        starts.entries.chunked(25).forEach { chunk ->
-            val fetchFrom = chunk.minOf { it.value }
-            val fromIso = Instant.ofEpochSecond(fetchFrom).truncatedTo(ChronoUnit.SECONDS).toString()
-            val out = ArrayList<ObsEntity>()
-            var page = api.observationsTrMany(chunk.joinToString(",") { it.key }, grandeur, fromIso)
-            var guard = 0
-            while (true) {
-                for (d in page.data) {
-                    val code = d.codeStation ?: continue
-                    val v = d.value ?: continue
-                    val t = runCatching { Instant.parse(d.date).epochSecond }.getOrNull() ?: continue
-                    out += ObsEntity(code, grandeur, t, v / 1000.0)
+        // 1. le récent (ou tout, si la station est déjà à jour depuis moins de 6 h)
+        fetchGrouped(starts.mapValues { maxOf(it.value, recent) }, grandeur, null)
+        val deep = starts.filter { it.value < recent }
+        starts.forEach { (code, start) -> markCovered(code, grandeur, maxOf(start, recent)) }
+        if (deep.isEmpty()) return@withContext
+        onRecent?.invoke()
+        // 2. complément de l'historique (premier lancement ou longue absence)
+        fetchGrouped(deep, grandeur, recent)
+        deep.forEach { (code, start) -> markCovered(code, grandeur, start) }
+    }
+
+    private suspend fun markCovered(code: String, grandeur: String, start: Long) {
+        val key = "tr:$code:$grandeur"
+        val covered = dao.sync(key)?.coveredFrom
+        dao.putSync(SyncEntity(key, System.currentTimeMillis(), minOf(covered ?: start, start)))
+    }
+
+    /** Requêtes groupées (paquets de 5 stations en parallèle) depuis le début propre à chaque station, jusqu'à [toEpoch]. */
+    private suspend fun fetchGrouped(starts: Map<String, Long>, grandeur: String, toEpoch: Long?) = coroutineScope {
+        val toIso = toEpoch?.let { Instant.ofEpochSecond(it).truncatedTo(ChronoUnit.SECONDS).toString() }
+        starts.entries.sortedBy { it.value }.chunked(5).map { chunk ->
+            async {
+                val fromIso = Instant.ofEpochSecond(chunk.minOf { it.value }).truncatedTo(ChronoUnit.SECONDS).toString()
+                val out = ArrayList<ObsEntity>()
+                var page = api.observationsTrMany(chunk.joinToString(",") { it.key }, grandeur, fromIso, toIso)
+                var guard = 0
+                while (true) {
+                    for (d in page.data) {
+                        val code = d.codeStation ?: continue
+                        val v = d.value ?: continue
+                        val t = runCatching { Instant.parse(d.date).epochSecond }.getOrNull() ?: continue
+                        out += ObsEntity(code, grandeur, t, v / 1000.0)
+                    }
+                    val next = page.next ?: break
+                    if (page.data.isEmpty() || ++guard > 30) break
+                    page = api.observationsTrNext(next)
                 }
-                val next = page.next ?: break
-                if (page.data.isEmpty() || ++guard > 30) break
-                page = api.observationsTrNext(next)
+                if (out.isNotEmpty()) out.chunked(5000).forEach { dao.insertObs(it) }
             }
-            if (out.isNotEmpty()) out.chunked(5000).forEach { dao.insertObs(it) }
-            val stamp = System.currentTimeMillis()
-            chunk.forEach { (code, start) ->
-                val key = "tr:$code:$grandeur"
-                val covered = dao.sync(key)?.coveredFrom
-                dao.putSync(SyncEntity(key, stamp, minOf(covered ?: start, start)))
-            }
-        }
+        }.awaitAll()
     }
 
     /** Rafraîchit plusieurs stations : 2 requêtes groupées (Q et H) au lieu de 2 par station. */
-    suspend fun refreshStations(list: List<StationDef>, hours: Long = 48) = coroutineScope {
+    suspend fun refreshStations(list: List<StationDef>, hours: Long = 48, onRecent: (suspend () -> Unit)? = null) = coroutineScope {
         val from = Instant.now().epochSecond - hours * 3600
-        val q = async { refreshRealtimeMany(list.filter { it.hasDischarge }.map { it.codeStation }, "Q", from) }
-        val h = async { refreshRealtimeMany(list.map { it.codeStation }, "H", from) }
+        val q = async { refreshRealtimeMany(list.filter { it.hasDischarge }.map { it.codeStation }, "Q", from, onRecent) }
+        val h = async { refreshRealtimeMany(list.map { it.codeStation }, "H", from, onRecent) }
         q.await(); h.await()
     }
 

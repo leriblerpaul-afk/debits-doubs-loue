@@ -56,6 +56,10 @@ class CruesViewModel(application: Application) : AndroidViewModel(application) {
     private var lastStations: List<String> = emptyList()
 
     init {
+        // indicateur de chargement partagé : aussi pendant le préchargement lancé ailleurs
+        viewModelScope.launch {
+            app.live.busy.map { LiveRefresh.Domain.CRUES in it }.distinctUntilChanged().collect { b -> _state.update { it.copy(refreshing = b) } }
+        }
         viewModelScope.launch {
             repo.observeStations().collect { l ->
                 val codes = l.map { it.code }

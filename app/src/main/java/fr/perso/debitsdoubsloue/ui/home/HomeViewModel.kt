@@ -45,6 +45,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
     init {
+        // indicateur de chargement partagé : aussi pendant le préchargement lancé ailleurs
+        viewModelScope.launch {
+            app.live.busy.map { LiveRefresh.Domain.RIVERS in it }.distinctUntilChanged().collect { b -> _state.update { it.copy(refreshing = b) } }
+        }
         viewModelScope.launch { app.prefs.compact.collect { c -> _state.update { it.copy(compact = c) } } }
         viewModelScope.launch { app.prefs.update.collect { u -> _state.update { it.copy(update = u) } } }
         viewModelScope.launch {

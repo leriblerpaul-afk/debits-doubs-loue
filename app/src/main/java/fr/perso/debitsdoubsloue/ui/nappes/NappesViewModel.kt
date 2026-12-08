@@ -40,6 +40,10 @@ class NappesViewModel(application: Application) : AndroidViewModel(application) 
     val state: StateFlow<NappesState> = _state.asStateFlow()
 
     init {
+        // indicateur de chargement partagé : aussi pendant le préchargement lancé ailleurs
+        viewModelScope.launch {
+            app.live.busy.map { LiveRefresh.Domain.NAPPES in it }.distinctUntilChanged().collect { b -> _state.update { it.copy(refreshing = b) } }
+        }
         viewModelScope.launch {
             app.live.updated.map { it[LiveRefresh.Domain.NAPPES] }.distinctUntilChanged().collect { t ->
                 if (t != null) { reload(); _state.update { it.copy(lastRefresh = t) } }

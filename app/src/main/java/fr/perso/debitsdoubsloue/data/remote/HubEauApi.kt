@@ -68,6 +68,7 @@ interface HubEauApi {
         @Query("code_entite") codes: String,
         @Query("grandeur_hydro") grandeur: String,
         @Query("date_debut_obs") from: String,
+        @Query("date_fin_obs") to: String? = null,
         @Query("size") size: Int = 20000,
         @Query("fields") fields: String = "code_station,date_obs,resultat_obs",
     ): Page<TrDto>

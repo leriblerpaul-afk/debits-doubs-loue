@@ -127,7 +127,7 @@ fun CruesScreen(
                     }
                 }
                 items(items, key = { "s-" + it.station.code }) { s ->
-                    CrueCard(s, rules.filter { r -> r.station == s.station.code && r.enabled }, now, onOpen)
+                    CrueCard(s, rules.filter { r -> r.station == s.station.code && r.enabled }, now, state.refreshing, onOpen)
                 }
             }
             item(key = "alerts") { AlertsCard(rules, onOpen, vm::toggleRule) }
@@ -185,8 +185,8 @@ private fun VigilanceCard(troncons: List<Pair<String, String>>, vigi: Map<String
 }
 
 @Composable
-private fun CrueCard(s: CrueSnapshot, rules: List<AlertRuleEntity>, now: Long, onOpen: (String) -> Unit) {
-    val stale = s.h?.let { now - it.t > 6 * 3600 } ?: true
+private fun CrueCard(s: CrueSnapshot, rules: List<AlertRuleEntity>, now: Long, loading: Boolean, onOpen: (String) -> Unit) {
+    val stale = s.h?.let { now - it.t > 6 * 3600 } ?: !loading
     val triggered = rules.any { it.above }
     Card(
         onClick = { onOpen(s.station.code) },
@@ -200,7 +200,7 @@ private fun CrueCard(s: CrueSnapshot, rules: List<AlertRuleEntity>, now: Long, o
                 Column(Modifier.weight(1f)) {
                     Text(s.station.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOf(s.station.river, s.h?.let { "mesure ${Time.relative(it.t, now)}" } ?: "aucune mesure récente")
+                        listOf(s.station.river, s.h?.let { "mesure ${Time.relative(it.t, now)}" } ?: if (loading) "chargement…" else "aucune mesure récente")
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (stale) EtatColors.Basses else MaterialTheme.colorScheme.onSurfaceVariant,
