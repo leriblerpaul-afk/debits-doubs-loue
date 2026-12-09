@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.app
@@ -151,6 +153,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                 }
             }
 
+            DiguesTransferSection()
             MeteoFranceSection(vm, s)
 
             SectionCard("Apparence") {
@@ -271,6 +274,44 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
             confirmButton = { TextButton(onClick = { vm.clearCache(); confirmClear = false }) { Text("Vider") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Annuler") } },
         )
+    }
+}
+
+/** Anciennes données du volet Digues (versions 2.x) : envoi vers l'appli « Digues », puis suppression. */
+@Composable
+private fun DiguesTransferSection() {
+    val ctx = LocalContext.current
+    var present by remember { mutableStateOf(fr.perso.debitsdoubsloue.data.DiguesTransfer.exists(ctx)) }
+    if (!present) return
+    val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    SectionCard("Données Digues (ancienne version)") {
+        Text(
+            "Le volet Digues a maintenant sa propre appli, « Digues ». Vos digues, désordres, photos et documents " +
+                "(%.1f Mo) sont encore dans cette appli : envoyez-les vers « Digues », vérifiez-les, puis supprimez-les d'ici."
+                    .format(java.util.Locale.FRANCE, fr.perso.debitsdoubsloue.data.DiguesTransfer.sizeMb(ctx)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    info = runCatching { fr.perso.debitsdoubsloue.data.DiguesTransfer.send(ctx) }.getOrElse { "Échec : ${it.message}" }
+                        ?: "Envoyé : confirmez la copie dans l'appli « Digues »."
+                    busy = false
+                }
+            }) { Text("Envoyer vers Digues") }
+            if (!confirm) OutlinedButton(enabled = !busy, onClick = { confirm = true }) { Text("Supprimer") }
+            else Button(
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                onClick = { scope.launch { fr.perso.debitsdoubsloue.data.DiguesTransfer.delete(ctx); present = false } },
+            ) { Text("Confirmer") }
+        }
+        if (confirm) Text("La suppression est définitive : vérifiez d'abord que tout est bien dans l'appli « Digues ».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

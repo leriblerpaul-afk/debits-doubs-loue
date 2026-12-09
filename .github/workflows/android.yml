@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['.github/keepalive.txt', '.github/workflows/radar.yml', 'tools/**']
+    paths-ignore: ['.github/keepalive.txt', '.github/workflows/radar.yml', '.github/workflows/digues.yml', 'tools/**', 'appdigues/**']
   pull_request:
   workflow_dispatch:
 
@@ -82,9 +82,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew --stacktrace :app:assembleRelease \
-            -PappVersionName="${RELEASE_TAG#v}" \
-            -PgithubRepo="$GITHUB_REPOSITORY"
+          # Maven Central renvoie parfois 429 (trop de requêtes) : on réessaie.
+          for i in 1 2 3; do
+            ./gradlew --stacktrace :app:assembleRelease \
+              -PappVersionName="${RELEASE_TAG#v}" \
+              -PgithubRepo="$GITHUB_REPOSITORY" && break
+            [ "$i" = 3 ] && exit 1
+            sleep 90
+          done
           APK="app/build/outputs/apk/release/app-release.apk"
           test -f "$APK" || { echo "::error::APK release introuvable (signature ?)"; exit 1; }
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner

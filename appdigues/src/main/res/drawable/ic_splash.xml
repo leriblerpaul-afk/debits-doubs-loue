@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Digue en coupe : talus (sable), crête enherbée (vert), rivière côté gauche (canard) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E5E3DF" android:pathData="M26,80 L46,46 H62 L84,80 Z" />
+    <path android:fillColor="#95C11F" android:pathData="M46,46 H62 L64,49.5 H44 Z" />
+    <path android:fillColor="#009BBD" android:pathData="M20,64 C24,61.5 28,61.5 32,64 C35,66 38,66 40.5,64.5 L31.2,80 H20 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M20,70 C24,67.5 28,67.5 32,70 L30.6,71.2 C27,69 24,69 20,71.5 Z" />
+</vector>

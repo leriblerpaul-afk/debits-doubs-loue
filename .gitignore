@@ -51,3 +51,6 @@ secrets*.txt
 *.qgz
 *.qgs
 !testdata/**
+
+# Module de l’appli Digues
+/appdigues/build/
