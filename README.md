@@ -26,8 +26,10 @@ données publiques [Hub'Eau](https://hubeau.eaufrance.fr/page/api-hydrometrie) (
   **indices biologiques** (I2M2, IBGN, IBD, IBMR) colorés par classe et **tableau des macroinvertébrés** inventoriés ;
   **pêches électriques** (IPR et sa classe) et **tableau des espèces pêchées**. Liste des stations embarquée
   (`tools/qualite/build_stations.py`) et données de chaque station gardées sur le téléphone : ouverture instantanée.
-- **Volet Digues** : retiré de cette appli en v3.0 (consacrée aux données publiques). Tout le travail est conservé dans
-  la branche `digues` du dépôt (état v2.4.0), pour une appli dédiée.
+- **Appli Digues** (dossier `appdigues/`) : le volet Digues & Terrain est une appli à part, installée à côté de
+  celle-ci (nom « Digues », identifiant `fr.perso.digues`). Ses versions sont publiées sous les tags `digues-vX.Y.Z`
+  (fichier `appdigues/VERSION`, workflow `digues.yml`). Les données Digues saisies avec les versions 2.x de
+  Débits Doubs-Loue se transfèrent depuis Réglages → « Données Digues (ancienne version) » → « Envoyer vers Digues ».
 
 - **Accueil** : vos stations par cours d'eau (amont → aval), débit et hauteur actuels, tendance,
   heure de la dernière mesure, mini-graphique 48 h, pastille d'état (sous QMNA5, basses eaux, normal,

@@ -111,6 +111,13 @@ Police Raleway (forcer `lnum`). Motif vagues. Pas de logo du Syndicat.
   (…T00:00:00Z) et une fenêtre autour du jour ; poissons = somme des effectif_lot par code_lot (tous passages). hydrobio/taxons : ne pas passer `fields` (libelles_taxons_parents devient null).
   Deux pêches le même jour = protocoles différents (protocole_peche affiché).
   UI `ui/qualite/` (carte TileMap + fiche à onglets). Codes Sandre des paramètres vérifiés via l'API.
+- Appli **Digues autonome** : module Gradle `appdigues/` (package/applicationId `fr.perso.digues`, code repris de la
+  branche `digues` v2.4.0, TileMap/thème copiés). Version = `appdigues/VERSION` (-PdiguesVersionName), CI
+  `.github/workflows/digues.yml` (tests, bench, captures `DiguesScreenshotTest`, Release `digues-vX.Y.Z` avec
+  `--latest=false` car l'updater de Débits lit releases/latest ; l'updater Digues filtre le préfixe `digues-v`).
+  Transfert des anciennes données : Débits `data/DiguesTransfer` (ZIP de files/digues hors fonds/demo, action
+  `fr.perso.digues.action.TRANSFER` + device_id/agent) → Digues `DiguesRepository.restoreTransfer`.
+  Prochaine étape Digues : v2.5 synchro Drive (PRÉSENTER et ATTENDRE la validation).
 - Reste pour v1.0 : export CSV complet de l'archive, finitions (accessibilité, états vides).
 - Robolectric : éviter les AlertDialog dans le parcours de captures (le test ne devient jamais « idle »).
 
